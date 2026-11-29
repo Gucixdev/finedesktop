@@ -25,7 +25,8 @@ login. Then it runs a session from `/usr/share/wayland-sessions`, or the shell.
     su -c './install qlogin use'    # from the next boot: SDDM off, the console login on tty1
     su -c './install qlogin undo'   # from the next boot: SDDM back
 
-It runs as root from `/usr/local/bin/finedesktop-qlogin`, a copy only root can write; after a new build, run `try` or
+`contrib/finedesktop-qlogin@.service` is its systemd unit, one instance per tty; `./install qlogin` copies it to
+`/etc/systemd/system`. It runs as root from `/usr/local/bin/finedesktop-qlogin`, a copy only root can write; after a new build, run `try` or
 `use` again to update it. Keys: Tab moves between `log` and `pwd`, Ctrl+U clears the field, Ctrl+C clears both, Ctrl+D
 with both empty leaves, Ctrl+S asks for the session after the password. Without Ctrl+S it starts the last one used,
 else `finedesktop`. The last name and session are kept in `/var/lib/finedesktop-qlogin/last`.
