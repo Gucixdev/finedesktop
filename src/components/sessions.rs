@@ -1,8 +1,32 @@
 //! Session actions through the same surface as everything else: `ctl session lock|logout|suspend|hibernate|reboot|poweroff`.
-//! The machine-level ones go to `loginctl`, so they work with systemd and elogind alike. `lock` runs the config's
-//! `lock = ...` command (default `loginctl lock-session`). Each one also fires `on-user` with the name `session`.
+//! The machine-level ones go to `systemctl` under systemd and to `loginctl` otherwise (elogind): systemd's loginctl has
+//! no power verbs. `lock` runs the config's `lock = ...` command (default `loginctl lock-session`). Each one also fires
+//! `on-user` with the name `session`.
 
 use crate::{components::hooks::Event, config::Action, Desktop};
+
+/// Present exactly when systemd is the running init (the check `sd_booted(3)` documents).
+const SYSTEMD_RUNNING: &str = "/run/systemd/system";
+
+/// The command behind a machine-level session action.
+fn power_command(what: &str, systemd: bool) -> String {
+    let tool = if systemd { "systemctl" } else { "loginctl" };
+    format!("{tool} {what}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::power_command;
+
+    #[test]
+    fn power_actions_use_the_tool_that_has_them() {
+        for what in ["suspend", "hibernate", "reboot", "poweroff"] {
+            // systemd's loginctl has none of these verbs; elogind's loginctl has them
+            assert_eq!(power_command(what, true), format!("systemctl {what}"));
+            assert_eq!(power_command(what, false), format!("loginctl {what}"));
+        }
+    }
+}
 
 impl Desktop {
     pub fn session_cmd(&mut self, what: &str) -> String {
@@ -14,7 +38,7 @@ impl Desktop {
             }
             "logout" => return self.run_action(Action::Quit),
             "suspend" | "hibernate" | "reboot" | "poweroff" => {
-                crate::keys::spawn(&format!("loginctl {what}"));
+                crate::keys::spawn(&power_command(what, std::path::Path::new(SYSTEMD_RUNNING).is_dir()));
                 "ok".to_string()
             }
             "" | "list" => return "lock logout suspend hibernate reboot poweroff save restore saved restart".into(),
