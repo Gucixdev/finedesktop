@@ -14,6 +14,34 @@ Smithay is vendored in `vendor/smithay` on purpose: the whole stack stays readab
 
 Nothing is restarted: the new binary is used from the next login. A failed build changes nothing.
 
+## Console login instead of SDDM
+
+`finedesktop qlogin` is the login panel on a text console (`src/components/qlogin.rs`): `log`, `pwd`, `wrong!` in red.
+PAM's `login` service checks the password and opens the session, so logind or elogind registers it as for any console
+login. Then it runs a session from `/usr/share/wayland-sessions`, or the shell.
+
+    cargo build --release --offline --locked -p finedesktop   # as yourself
+    su -c './install qlogin try'    # on tty4 only (Ctrl+Alt+F4); SDDM is not touched
+    su -c './install qlogin use'    # from the next boot: SDDM off, the console login on tty1
+    su -c './install qlogin undo'   # from the next boot: SDDM back
+
+It runs as root from `/usr/local/bin/finedesktop-qlogin`, a copy only root can write; after a new build, run `try` or
+`use` again to update it. Keys: Tab moves between `log` and `pwd`, Ctrl+U clears the field, Ctrl+C clears both, Ctrl+D
+with both empty leaves, Ctrl+S asks for the session after the password. Without Ctrl+S it starts the last one used,
+else `finedesktop`. The last name and session are kept in `/var/lib/finedesktop-qlogin/last`.
+
+In a first trial from a running desktop, pick `shell` with Ctrl+S (two desktops of one user share the control socket
+and the saved session), then check `loginctl session-status` shows `seat0` and `tty4`.
+
+Not there, unlike a display manager or the C `qlogin`: X11 sessions, entries in utmp, wtmp and lastlog (only what PAM
+records itself), custom sessions from `~/.config`.
+
+If the screen stays empty after `use`: another console (Ctrl+Alt+F2), log in, `su -c './install qlogin undo'`, reboot.
+
+Checks that need no root: `tests/install-qlogin.sh` (the installer, against a scratch folder and a fake `systemctl`)
+and `python3 -I tests/qlogin-pty.py target/release/finedesktop` (the built login on a pseudo terminal, with a made-up
+PAM stack).
+
 ## Layouts
 
 Pure geometry in `src/components/engine/layout_engine.rs` (unit-tested, no smithay types):

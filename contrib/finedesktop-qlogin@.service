@@ -1,0 +1,27 @@
+# The login on a text console in place of a display manager: `finedesktop qlogin`. Installed by `./install qlogin`.
+# One run takes one login and ends with that session; systemd then starts a new one. getty gives way only on the
+# tty this is started on, so the other consoles stay as they are.
+[Unit]
+Description=finedesktop login on %I
+After=systemd-user-sessions.service plymouth-quit-wait.service systemd-logind.service getty@%i.service
+Conflicts=getty@%i.service
+
+[Service]
+Environment=TERM=linux
+ExecStart=/usr/local/bin/finedesktop-qlogin
+Type=idle
+Restart=always
+RestartSec=1
+UtmpIdentifier=%I
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/%I
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+
+[Install]
+WantedBy=graphical.target

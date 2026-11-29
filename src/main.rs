@@ -17,6 +17,13 @@ pub use state::Desktop;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // the login on a text console runs as root, so it goes before anything of the desktop (./install qlogin)
+    if std::env::args().next().is_some_and(|a| a.ends_with("finedesktop-qlogin")) {
+        std::process::exit(components::qlogin::console(&args));
+    }
+    if args.first().map(String::as_str) == Some("qlogin") {
+        std::process::exit(components::qlogin::console(&args[1..]));
+    }
     if args.first().map(String::as_str) == Some("ctl") {
         std::process::exit(ipc::ctl(&args[1..]));
     }

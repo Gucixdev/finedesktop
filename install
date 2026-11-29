@@ -7,7 +7,12 @@
 #
 # It does not restart anything: the new binary is used from the next login (or `systemctl reboot`).
 # If the new one does not come up: switch to a text console, then run `./install rollback` and reboot.
-# Env: BINDIR (default ~/.local/bin), CARGO_TARGET_DIR (default ./target).
+#
+# The login on a text console in place of SDDM (as root, with a release build already made by you):
+#   ./install qlogin try    on tty4 only (Ctrl+Alt+F4); SDDM stays as it is
+#   ./install qlogin use    from the next boot: SDDM off, the console login on tty1
+#   ./install qlogin undo   from the next boot: SDDM back; tty4 goes back to getty now
+# Env: BINDIR (default ~/.local/bin), CARGO_TARGET_DIR (default ./target), DESTDIR and SYSTEMCTL (for tests).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -22,9 +27,72 @@ put() {
 	mv "$bindir/.finedesktop.new" "$dest"
 }
 
+die() {
+	echo "install: $*" >&2
+	exit 1
+}
+
+# The console login runs as root, so it is a copy that only root can write, never the one in a home directory.
+qlogin_files() {
+	new=${CARGO_TARGET_DIR:-$here/target}/release/finedesktop
+	[ -f "$new" ] || die "no $new; build it first, as yourself: cargo build --release --offline --locked -p finedesktop"
+	# a build from before this would start the desktop, as root; it is looked into, not run
+	grep -qa 'qlogin: the login on a text console' "$new" || die "$new has no console login; build it again"
+	install -D -m 755 "$new" "${DESTDIR:-}/usr/local/bin/finedesktop-qlogin"
+	install -D -m 644 "$here/contrib/finedesktop-qlogin@.service" "${DESTDIR:-}/etc/systemd/system/finedesktop-qlogin@.service"
+}
+
+qlogin() {
+	sc=${SYSTEMCTL:-systemctl}
+	case ${1:-} in
+	try | use | undo) ;;
+	*)
+		echo "install: qlogin takes try, use or undo (see --help)" >&2
+		exit 2
+		;;
+	esac
+	[ -n "${DESTDIR:-}" ] || [ "$(id -u)" = 0 ] || die "qlogin $1 needs root: su -c './install qlogin $1'"
+	case $1 in
+	try)
+		qlogin_files
+		"$sc" daemon-reload
+		"$sc" stop getty@tty4.service
+		if ! "$sc" start finedesktop-qlogin@tty4.service; then
+			"$sc" start getty@tty4.service
+			die "it did not start (journalctl -u finedesktop-qlogin@tty4); tty4 is getty's again"
+		fi
+		echo "running on tty4: Ctrl+Alt+F4. SDDM is as it was."
+		echo "in a first trial, with your desktop still running, pick the shell with Ctrl+S"
+		;;
+	use)
+		qlogin_files
+		"$sc" daemon-reload
+		"$sc" disable sddm.service
+		if ! "$sc" enable finedesktop-qlogin@tty1.service; then
+			"$sc" enable sddm.service
+			die "could not enable it; SDDM is enabled again"
+		fi
+		echo "from the next boot: the console login on tty1, no SDDM"
+		echo "back: another console (Ctrl+Alt+F2), log in, su -c './install qlogin undo', reboot"
+		;;
+	undo)
+		# tty1 is only disabled: stopping it would hang up a session that is running there
+		"$sc" disable finedesktop-qlogin@tty1.service || true
+		"$sc" disable finedesktop-qlogin@tty4.service || true
+		"$sc" stop finedesktop-qlogin@tty4.service || true
+		"$sc" start getty@tty4.service || true
+		"$sc" enable sddm.service
+		echo "SDDM is back from the next boot"
+		;;
+	esac
+}
+
 case ${1:-} in
 -h | --help)
-	sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+	;;
+qlogin)
+	qlogin "${2:-}"
 	;;
 rollback)
 	[ -f "$old" ] || { echo "install: no $old to go back to" >&2; exit 1; }
