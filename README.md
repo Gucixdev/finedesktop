@@ -7,6 +7,13 @@ Smithay is vendored in `vendor/smithay` on purpose: the whole stack stays readab
 
     cargo run -- -c foot          # FD_MOD=alt cargo run  when the host compositor eats Super
 
+## Install
+
+    ./install            # build, then replace ~/.local/bin/finedesktop; the previous one stays as finedesktop.old
+    ./install rollback   # put the previous one back (from a text console, if the new one does not come up)
+
+Nothing is restarted: the new binary is used from the next login. A failed build changes nothing.
+
 ## Layouts
 
 Pure geometry in `src/components/engine/layout_engine.rs` (unit-tested, no smithay types):

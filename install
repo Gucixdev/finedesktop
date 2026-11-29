@@ -1,0 +1,54 @@
+#!/bin/sh
+# install - build finedesktop and put it where the session starts it from.
+#
+#   ./install            build the release binary and replace $BINDIR/finedesktop; the one that was there is kept
+#                        as finedesktop.old. Run again with nothing new, it changes nothing.
+#   ./install rollback   put finedesktop.old back
+#
+# It does not restart anything: the new binary is used from the next login (or `systemctl reboot`).
+# If the new one does not come up: switch to a text console, then run `./install rollback` and reboot.
+# Env: BINDIR (default ~/.local/bin), CARGO_TARGET_DIR (default ./target).
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+bindir=${BINDIR:-$HOME/.local/bin}
+dest=$bindir/finedesktop
+old=$dest.old
+
+# the running desktop keeps its open file, so the new one is copied beside it and renamed over
+put() {
+	cp "$1" "$bindir/.finedesktop.new"
+	chmod 755 "$bindir/.finedesktop.new"
+	mv "$bindir/.finedesktop.new" "$dest"
+}
+
+case ${1:-} in
+-h | --help)
+	sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+	;;
+rollback)
+	[ -f "$old" ] || { echo "install: no $old to go back to" >&2; exit 1; }
+	put "$old"
+	echo "restored the previous finedesktop; used from the next login"
+	;;
+'')
+	target=${CARGO_TARGET_DIR:-$here/target}
+	(cd "$here" && CARGO_TARGET_DIR=$target cargo build --release --offline --locked -p finedesktop)
+	new=$target/release/finedesktop
+	mkdir -p "$bindir"
+	if [ -f "$dest" ]; then
+		if cmp -s "$new" "$dest"; then
+			echo "already installed: $dest"
+			exit 0
+		fi
+		cp -p "$dest" "$old"
+	fi
+	put "$new"
+	echo "installed $dest (previous: $old)"
+	echo "used from the next login: systemctl reboot"
+	;;
+*)
+	echo "install: unknown word '$1' (see --help)" >&2
+	exit 2
+	;;
+esac
