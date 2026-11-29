@@ -1,7 +1,7 @@
 //! Session actions through the same surface as everything else: `ctl session lock|logout|suspend|hibernate|reboot|poweroff`.
 //! The machine-level ones go to `systemctl` under systemd and to `loginctl` otherwise (elogind): systemd's loginctl has
-//! no power verbs. `lock` runs the config's `lock = ...` command (default `loginctl lock-session`). Each one also fires
-//! `on-user` with the name `session`.
+//! no power verbs. `lock` shows the desktop's own login panel (components/qlogin.rs), or runs the config's
+//! `lock = ...` command when one is set. Each one also fires `on-user` with the name `session`.
 
 use crate::{components::hooks::Event, config::Action, Desktop};
 
@@ -32,6 +32,13 @@ impl Desktop {
     pub fn session_cmd(&mut self, what: &str) -> String {
         let what = what.trim();
         let reply = match what {
+            "lock" if self.config.lock.is_empty() => {
+                let reply = self.lock_screen();
+                if reply != "ok" {
+                    return reply;
+                }
+                reply
+            }
             "lock" => {
                 crate::keys::spawn(&self.config.lock.clone());
                 "ok".to_string()

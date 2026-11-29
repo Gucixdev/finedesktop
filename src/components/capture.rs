@@ -194,10 +194,15 @@ fn grab(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) -> Re
     // a fresh tracker: the shot is a full redraw and must not disturb the real one's damage state
     let mut tracker = OutputDamageTracker::new(mode.size, 1.0, Transform::Normal);
     let mut fb = renderer.bind(&mut tex).map_err(|e| format!("bind: {e}"))?;
-    smithay::desktop::space::render_output::<_, super::bar::Ov, _, _>(
-        output, renderer, &mut fb, 1.0, 0, [&state.space], &ov, &mut tracker, state.config.background,
-    )
-    .map_err(|e| format!("render: {e}"))?;
+    if state.login.is_some() {
+        // a screenshot of a locked screen holds the panel and nothing else
+        tracker.render_output(renderer, &mut fb, 0, &ov, [0.0, 0.0, 0.0, 1.0]).map_err(|e| format!("render: {e}"))?;
+    } else {
+        smithay::desktop::space::render_output::<_, super::bar::Ov, _, _>(
+            output, renderer, &mut fb, 1.0, 0, [&state.space], &ov, &mut tracker, state.config.background,
+        )
+        .map_err(|e| format!("render: {e}"))?;
+    }
     let map = renderer.copy_framebuffer(&fb, Rectangle::from_size(size), Fourcc::Abgr8888).map_err(|e| format!("copy: {e}"))?;
     // upright as is: the tracker above has its own Normal transform, so the nested backend's Flipped180 never leaks in
     let bytes = renderer.map_texture(&map).map_err(|e| format!("map: {e}"))?.to_vec();

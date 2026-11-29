@@ -38,3 +38,4 @@ pub mod keyval;
 pub mod icons;
 pub mod png;
 pub mod restore;
+pub mod qlogin;

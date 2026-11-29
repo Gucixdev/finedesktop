@@ -52,6 +52,13 @@ fn is_modifier(raw: u32) -> bool {
 
 impl Desktop {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
+        // with the login panel up nothing reaches a window or a binding: keys go to the panel, the rest is dropped
+        if self.login.is_some() {
+            if let InputEvent::Keyboard { event, .. } = event {
+                self.login_key_event::<I>(event);
+            }
+            return;
+        }
         match event {
             InputEvent::Keyboard { event, .. } => {
                 let serial = SERIAL_COUNTER.next_serial();

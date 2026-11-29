@@ -141,7 +141,7 @@ pub struct Binding {
 pub struct Config {
     pub modkey: Mods,
     pub terminal: String,
-    /// command of `ctl session lock`
+    /// command of `ctl session lock`; empty: the desktop's own login panel
     pub lock: String,
     /// window rules (`rule = APP ws=N name=TEXT`)
     pub rules: Vec<crate::components::window::Rule>,
@@ -237,7 +237,7 @@ impl Default for Config {
         Config {
             modkey: Mods { logo: true, ..Mods::default() },
             terminal: "foot".into(),
-            lock: "loginctl lock-session".into(),
+            lock: String::new(),
             ctl_deny: Vec::new(),
             rules: Vec::new(),
             low_battery: 15,

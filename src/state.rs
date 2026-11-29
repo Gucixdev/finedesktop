@@ -102,6 +102,8 @@ pub struct Desktop {
     pub menu_hold: Option<crate::components::menu::Hold>,
     /// something the bar shows changed; redraw on the next frame
     pub bar_dirty: bool,
+    /// the login panel, while it covers the desktop
+    pub login: Option<crate::components::qlogin::Login>,
     /// `ctl set KEY VALUE` without `-s`: values in force that the config files do not hold (gone at the next reload)
     pub runtime_set: Vec<(String, String)>,
     /// windows already announced: id -> (app_id, title)
@@ -226,6 +228,7 @@ impl Desktop {
             theme_draft: None,
             input_devices: Vec::new(),
             bar_dirty: true,
+            login: None,
             runtime_set: Vec::new(),
             known: Default::default(),
             last_focus: None,
@@ -504,6 +507,9 @@ impl Desktop {
             self.layer_focus = None;
         }
         let surf = self.layer_focus.clone().or_else(|| self.focused().and_then(|(_, w)| w.toplevel().map(|t| t.wl_surface().clone())));
+        // a window that appears behind the login panel gets nothing typed
+        let locked = self.login.is_some();
+        let surf = surf.filter(|_| !locked);
         if let Some(w) = self.focused().map(|(_, w)| w.clone()) {
             self.space.raise_element(&w, false);
         }
@@ -511,7 +517,7 @@ impl Desktop {
         if let Some(kb) = self.seat.get_keyboard() {
             kb.set_focus(self, surf, serial);
         }
-        if self.config.mouse_follows_focus && !self.hovering && self.layer_focus.is_none() {
+        if !locked && self.config.mouse_follows_focus && !self.hovering && self.layer_focus.is_none() {
             self.warp_to_focused();
         }
     }

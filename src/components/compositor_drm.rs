@@ -291,8 +291,10 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
 
     super::capture::service(state, &mut d.renderer, &output);
 
+    // with the login panel up: no cursor, no windows, no layer surfaces
+    let locked = state.login.is_some();
     let mut elements: Vec<Elem> = Vec::new();
-    if geo.to_f64().contains(pointer) {
+    if !locked && geo.to_f64().contains(pointer) {
         let at = (pointer - geo.loc.to_f64()).to_physical(1.0);
         if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
             &mut d.renderer, at, &d.cursor, None, None, None, Kind::Cursor,
@@ -302,13 +304,17 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     }
     let ov = super::bar::overlay(state, &mut d.renderer, &output);
     elements.extend(ov.into_iter().map(Elem::from));
-    match space_render_elements(&mut d.renderer, [&state.space], &output, 1.0) {
-        Ok(v) => elements.extend(v.into_iter().map(Elem::from)),
-        Err(e) => tracing::warn!("render elements: {e}"),
+    if !locked {
+        // this also collects the layer surfaces, whatever spaces it is given
+        match space_render_elements(&mut d.renderer, [&state.space], &output, 1.0) {
+            Ok(v) => elements.extend(v.into_iter().map(Elem::from)),
+            Err(e) => tracing::warn!("render elements: {e}"),
+        }
     }
 
+    let clear = if locked { [0.0, 0.0, 0.0, 1.0] } else { state.config.background };
     let mut queued = false;
-    match head.compositor.render_frame(&mut d.renderer, &elements, state.config.background, FrameFlags::DEFAULT) {
+    match head.compositor.render_frame(&mut d.renderer, &elements, clear, FrameFlags::DEFAULT) {
         Ok(r) => {
             if !r.is_empty {
                 match head.compositor.queue_frame(()) {

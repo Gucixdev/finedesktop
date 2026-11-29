@@ -85,6 +85,9 @@ pub fn init_winit(
                     // same bind as the frame: a second backend.bind() would lose the window surface
                     super::capture::service(state, renderer, &output);
                     let ov = super::bar::overlay(state, renderer, &output);
+                    if state.login.is_some() {
+                        damage_tracker.render_output(renderer, &mut framebuffer, 0, &ov, [0.0, 0.0, 0.0, 1.0]).unwrap();
+                    } else {
                     smithay::desktop::space::render_output::<
                         _,
                         super::bar::Ov,
@@ -102,6 +105,7 @@ pub fn init_winit(
                         state.config.background,
                     )
                     .unwrap();
+                    }
                 }
                 backend.submit(Some(&[damage])).unwrap();
 

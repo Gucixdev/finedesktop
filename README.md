@@ -123,7 +123,7 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
   `fd-trash restore NAME`. Never deletes; emptying is yours.
 - **notify**: `fd-notify TEXT` shows in the bar for 8 s (bar item `notify`), `fd-notify list|clear`, hook `on-notify`
   (`FD_NOTE`, `FD_TEXT`). A D-Bus front for `notify-send` is not written.
-- **session**: `fd-session lock|logout|suspend|hibernate|reboot|poweroff` (`lock = CMD` in the config for the locker).
+- **session**: `fd-session lock|logout|suspend|hibernate|reboot|poweroff`. `lock` covers every output with the login panel (`src/components/qlogin.rs`, the look of the C `qlogin`): your name, a `pwd` frame, `wrong!` in red; the password is never drawn and PAM checks it. It does not lock when it could not check a password later (no PAM `login` or `system-auth` file, or `no_new_privs`). There is no `ctl` unlock: if the panel stops answering, switch to a text console (Ctrl+Alt+F3) and run `pkill finedesktop`, which ends the session. `lock = CMD` in the config runs another locker instead.
 - **security**: the socket is 0600; `ctl_deny = spawn quit session` refuses those over ctl. A guard rail, not a sandbox.
 - **settings panel** (`Mod+Shift+W` > Ustawienia): tabs down the left (Motyw, Tryb, Uklad okien, Aplikacje, Sesja,
   Powiadomienia, Kosz, System); Right/Enter opens a tab, Left returns. The panel slides in on a spring (`anim.rs`, `fx.rs`).

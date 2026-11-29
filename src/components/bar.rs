@@ -328,7 +328,7 @@ impl Desktop {
         (left, center, right)
     }
 
-    fn cached(&mut self, key: String, w: i32, h: i32, hash: u64, draw: impl FnOnce(&mut Canvas)) -> MemoryRenderBuffer {
+    pub(super) fn cached(&mut self, key: String, w: i32, h: i32, hash: u64, draw: impl FnOnce(&mut Canvas)) -> MemoryRenderBuffer {
         if let Some((hh, buf)) = self.bar_cache.get(&key) {
             if *hh == hash {
                 return buf.clone();
@@ -348,6 +348,10 @@ impl Desktop {
 
 /// Elements to draw above the windows of `output`, topmost first.
 pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) -> Vec<Ov> {
+    // the login panel replaces everything; a backend then leaves the windows and layers out too
+    if state.login.is_some() {
+        return super::qlogin::overlay(state, renderer, output);
+    }
     let mut out: Vec<Ov> = Vec::new();
     let Some(mi) = state.mons.iter().position(|m| m.output == *output) else { return out };
     let Some(geo) = state.space.output_geometry(output) else { return out };
