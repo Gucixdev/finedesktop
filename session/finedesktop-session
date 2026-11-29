@@ -10,6 +10,10 @@ bin=$HOME/.local/bin/finedesktop
 [ -x "$bin" ] || bin=$(command -v finedesktop) || { echo "finedesktop not installed" >&2; exit 1; }
 # D-Bus notifications (notify-send, Discord, Telegram, Element) land in the notification center; a second copy exits at once
 command -v nottsd >/dev/null 2>&1 && { nottsd >>"$HOME/.cache/nottsd.log" 2>&1 & }
+# sddm hands down nice 16 + idle IO (ananicy "Launcher"); the desktop and what it starts must stay responsive.
+# No root needed: the audio group's limit allows nice down to -11. Without it renice fails and the session still starts.
+renice -n -4 -p $$ >/dev/null
+ionice -c 2 -n 4 -p $$
 "$bin" >"$HOME/.cache/finedesktop.log" 2>&1
 code=$?
 # only the deliberate 75 restarts, at most 5 times in a row: a crash loop must not lock him out of the machine

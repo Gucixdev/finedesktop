@@ -1,5 +1,6 @@
 # game mode: the system gets out of the way. Behaviour only; looks belong to the theme.
 widgets = off
 bar_interval = 30
-enter = command -v powerprofilesctl >/dev/null && powerprofilesctl set performance
-leave = command -v powerprofilesctl >/dev/null && powerprofilesctl set balanced
+# the compositor (all its threads; $PPID of a hook) steps down so a game at nice < 0 goes first, and comes back on leave
+enter = renice -n 0 -p $(ls /proc/$PPID/task) >/dev/null; command -v powerprofilesctl >/dev/null && powerprofilesctl set performance
+leave = renice -n -4 -p $(ls /proc/$PPID/task) >/dev/null; command -v powerprofilesctl >/dev/null && powerprofilesctl set balanced
