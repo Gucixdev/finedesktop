@@ -137,6 +137,8 @@ pub struct Binding {
     /// as typed, for the key panel: "Super+Return" and "spawn foot"
     pub label: String,
     pub act: String,
+    /// `act` before the preferred applications were put in, to put them in again when one changes
+    typed: String,
 }
 
 #[derive(Clone, Debug)]
@@ -443,13 +445,19 @@ impl Config {
         let n = |v: &str| v.parse::<i32>().map_err(|_| format!("not an integer: {v:?}"));
         match key {
             "mod" => self.modkey = self.parse_mods(val).map(|m| if m == Mods::default() { self.modkey } else { m })?,
-            "terminal" => self.terminal = val.into(),
+            "terminal" => {
+                self.terminal = val.into();
+                self.rebind();
+            }
             "lock" => self.lock = val.into(),
             "rule" => self.rules.push(crate::components::window::Rule::parse(val).ok_or_else(|| format!("rule: APP [ws=N] [name=TEXT], got {val:?}"))?),
             "disk" => self.disk = expand_home(val),
             "low_battery" => self.low_battery = n(val)?.clamp(0, 100),
             "ctl_deny" => self.ctl_deny = val.split_whitespace().map(String::from).collect(),
-            "menu" => self.menu = expand_home(val),
+            "menu" => {
+                self.menu = expand_home(val);
+                self.rebind();
+            }
             "gap" => self.gap = n(val)?.max(0),
             "mfact" => self.mfact = f(val)?.clamp(0.1, 0.9),
             "nmaster" => self.nmaster = n(val)?.max(0) as usize,
@@ -532,10 +540,8 @@ impl Config {
                 let (mods, k, act) = (p.next().unwrap_or(""), p.next().ok_or("bind = MODS, key, action")?, p.next().ok_or("bind = MODS, key, action")?);
                 let mods = self.parse_mods(mods)?;
                 let sym = keysym(k).ok_or_else(|| format!("unknown key {k:?}"))?;
-                let act = act.to_string();
-                // the roles first: their commands may mention $terminal (the generic editor default does)
-                let act = self.prefer.iter().fold(act, |a, (role, cmd)| a.replace(&format!("${role}"), cmd));
-                let act = act.replace("$terminal", &self.terminal.clone()).replace("$menu", &self.menu.clone());
+                let typed = act.to_string();
+                let act = self.with_roles(&typed);
                 let action = parse_action(&act)?;
                 self.binds.retain(|b| !(b.mods == mods && b.sym == sym));
                 let mut label: Vec<&str> = Vec::new();
@@ -545,7 +551,7 @@ impl Config {
                     }
                 }
                 label.push(k);
-                self.binds.push(Binding { mods, sym, action, label: label.join("+"), act: act.clone() });
+                self.binds.push(Binding { mods, sym, action, label: label.join("+"), act, typed });
             }
             "unbind" => {
                 let (mods, k) = val.split_once(',').ok_or("unbind = MODS, key")?;
@@ -556,6 +562,24 @@ impl Config {
             other => return Err(format!("unknown setting {other:?}")),
         }
         Ok(())
+    }
+
+    /// A binding's action with `$terminal`, `$menu` and the preferred applications put in.
+    fn with_roles(&self, typed: &str) -> String {
+        // the roles first: their commands may mention $terminal (the generic editor default does)
+        let act = self.prefer.iter().fold(typed.to_string(), |a, (role, cmd)| a.replace(&format!("${role}"), cmd));
+        act.replace("$terminal", &self.terminal).replace("$menu", &self.menu)
+    }
+
+    /// The user file comes after the built-in bindings, so what they run follows a program named later.
+    fn rebind(&mut self) {
+        for i in 0..self.binds.len() {
+            let act = self.with_roles(&self.binds[i].typed);
+            if let Ok(action) = parse_action(&act) {
+                self.binds[i].action = action;
+                self.binds[i].act = act;
+            }
+        }
     }
 
     /// The command of a preferred-application role (`terminal` is the `terminal` setting).
@@ -574,6 +598,7 @@ impl Config {
             }
             _ => return Err(format!("unknown role {role:?} (have: {})", crate::components::settings::settings_preferaps::ROLES.join(" "))),
         }
+        self.rebind();
         Ok(())
     }
 
@@ -734,6 +759,25 @@ mod tests {
         let sup = Mods { logo: true, ..Mods::default() };
         assert_eq!(c.find(sup, keysym("Return").unwrap()), Some(&Action::Spawn("foot".into())));
         assert_eq!(c.find(sup, keysym("3").unwrap()), Some(&Action::View(WsSel::N(3))));
+    }
+
+    #[test]
+    fn a_program_preferred_later_is_what_the_bindings_run() {
+        let mut c = default_cfg();
+        let sup = Mods { logo: true, ..Mods::default() };
+        let enter = keysym("Return").unwrap();
+        let y = keysym("y").unwrap();
+        assert!(c.apply("bind = mod, y, spawn $editor").is_empty());
+        // the user file comes after the built-in one, which has already bound Super+Return
+        assert!(c.apply("prefer_terminal = feet").is_empty());
+        assert_eq!(c.find(sup, enter), Some(&Action::Spawn("feet".into())));
+        assert_eq!(c.find(sup, y), Some(&Action::Spawn("feet -e ${EDITOR:-vi}".into())));
+        assert!(c.apply("terminal = kitty").is_empty());
+        assert_eq!(c.find(sup, enter), Some(&Action::Spawn("kitty".into())));
+        c.prefer_set("editor", "frost").unwrap();
+        assert_eq!(c.find(sup, y), Some(&Action::Spawn("frost".into())));
+        // the key panel shows what is run
+        assert!(c.binds.iter().any(|b| b.label == "Super+Return" && b.act == "spawn kitty"));
     }
 
     #[test]
