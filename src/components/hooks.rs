@@ -58,6 +58,10 @@ impl Event {
     pub fn hook(name: &str) -> Event {
         Event::new("hook", format!("hook {name}"), vec![("FD_NAME", name.into())])
     }
+    /// Something a status bar shows may have changed: for whoever asks for `bar` by name, never a script.
+    pub fn bar() -> Event {
+        Event::new("bar", "bar".into(), vec![]).bus_only()
+    }
     pub fn start() -> Event {
         Event::new("start", "start".into(), vec![])
     }

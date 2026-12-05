@@ -51,6 +51,8 @@ pub struct Shared {
     pub text: HashMap<String, String>,
     jobs: Vec<Job>,
     enabled: bool,
+    /// the bar program runs the user's commands itself
+    elsewhere: bool,
     interval: u64,
 }
 
@@ -197,7 +199,7 @@ impl Widgets {
                 std::thread::sleep(Duration::from_millis(500));
                 let (interval, enabled, jobs) = {
                     let g = sh.lock().unwrap();
-                    (g.interval, g.enabled, g.jobs.clone())
+                    (g.interval, g.enabled && !g.elsewhere, g.jobs.clone())
                 };
                 if last_stats.elapsed() >= Duration::from_secs(interval) {
                     last_stats = Instant::now();
@@ -258,6 +260,10 @@ impl Widgets {
             }
         });
         Widgets { shared }
+    }
+
+    pub fn painted_elsewhere(&self, yes: bool) {
+        self.shared.lock().unwrap().elsewhere = yes;
     }
 
     /// Re-read what to run from the config (segments, widget files used by the bar, enabled, interval).

@@ -861,6 +861,7 @@ version = "0.1.0"
 dependencies = [
  "bitflags",
  "finedesktop-engine",
+ "lazyui",
  "libc",
  "smithay",
  "tracing",
@@ -1337,6 +1338,14 @@ name = "lazycell"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "830d08ce1d1d941e6b30645f1a0eb5643013d835ce3779a5fc208261dbe10f55"
+
+[[package]]
+name = "lazyui"
+version = "0.1.0"
+source = "git+https://github.com/Gucixdev/lazyUI-rs?rev=0d4fa0f3917d56684f1a341c32113f73f67e0ffd#0d4fa0f3917d56684f1a341c32113f73f67e0ffd"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "lebe"

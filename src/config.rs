@@ -72,6 +72,8 @@ pub enum Action {
     SendMon(Dir),
     /// true: as JSON
     State(bool),
+    /// `state bar`: what the bar program draws from
+    StateBar,
     /// `session lock|logout|suspend|hibernate|reboot|poweroff`
     Session(String),
     Autostart(String),
@@ -169,6 +171,8 @@ pub struct Config {
     pub bar_center: Vec<String>,
     pub bar_right: Vec<String>,
     pub segments: Vec<Segment>,
+    /// the status bar is its own program (`finedesktop bar`), not drawn by the compositor
+    pub bar_process: bool,
     /// seconds between bar refreshes (clock, cpu, ram ...)
     pub bar_interval: u64,
     /// strftime formats of the `date` and `clock`/`time` bar widgets (`%H:%M` = no seconds)
@@ -258,6 +262,7 @@ impl Default for Config {
             bar_center: vec![],
             bar_right: vec!["cpu".into(), "ram".into(), "vol".into(), "bat".into(), "clock".into()],
             segments: Vec::new(),
+            bar_process: true,
             bar_interval: 1,
             clock_format: "%H:%M:%S".into(),
             date_format: "%Y-%m-%d".into(),
@@ -337,6 +342,7 @@ pub fn parse_action(line: &str) -> Result<Action, String> {
         "prefer" => Action::Prefer(rest.into()),
         "wallpaper" => Action::Wallpaper(rest.into()),
         "menu" => Action::Menu(if rest.is_empty() { "toggle".into() } else { rest.into() }),
+        "state" if rest == "bar" => Action::StateBar,
         "state" => Action::State(rest == "json"),
         "session" => Action::Session(rest.into()),
         "autostart" => Action::Autostart(rest.into()),
@@ -459,6 +465,7 @@ impl Config {
                 "off" => BarPos::Off,
                 _ => return Err(format!("bar = top|bottom|off, got {val:?}")),
             },
+            "bar_process" => self.bar_process = matches!(val, "on" | "true" | "yes" | "1"),
             "bar_left" => self.bar_left = val.split_whitespace().map(String::from).collect(),
             "bar_center" => self.bar_center = val.split_whitespace().map(String::from).collect(),
             "bar_right" => self.bar_right = val.split_whitespace().map(String::from).collect(),

@@ -6,6 +6,7 @@
 #   ./install rollback   put finedesktop.old back
 #
 # It does not restart anything: the new binary is used from the next login (or `systemctl reboot`).
+# The status bar alone is taken from it at once, windows stay: finedesktop ctl bar restart
 # If the new one does not come up: switch to a text console, then run `./install rollback` and reboot.
 #
 # The login on a text console in place of SDDM (as root, with a release build already made by you):
@@ -89,7 +90,7 @@ qlogin() {
 
 case ${1:-} in
 -h | --help)
-	sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
 	;;
 qlogin)
 	qlogin "${2:-}"
@@ -113,7 +114,7 @@ rollback)
 	fi
 	put "$new"
 	echo "installed $dest (previous: $old)"
-	echo "used from the next login: systemctl reboot"
+	echo "used from the next login: systemctl reboot (the bar alone, now: finedesktop ctl bar restart)"
 	;;
 *)
 	echo "install: unknown word '$1' (see --help)" >&2

@@ -74,6 +74,21 @@ fn serve(stream: UnixStream, state: &mut Desktop) {
     let _ = (&stream).write_all(b"\n");
 }
 
+/// The socket of the desktop to talk to: `$FD_SOCK`, else the newest one.
+pub fn socket() -> Option<PathBuf> {
+    std::env::var_os("FD_SOCK").map(PathBuf::from).or_else(newest_socket)
+}
+
+/// One action in, the whole reply out.
+pub fn request(sock: &std::path::Path, line: &str) -> std::io::Result<String> {
+    let mut stream = UnixStream::connect(sock)?;
+    writeln!(stream, "{line}")?;
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let mut out = String::new();
+    std::io::Read::read_to_string(&mut stream, &mut out)?;
+    Ok(out)
+}
+
 /// `finedesktop ctl ...` client side. Returns the process exit code.
 pub fn ctl(args: &[String]) -> i32 {
     if args.first().map(String::as_str) == Some("trash") {
@@ -101,8 +116,7 @@ fn trash_local(args: &[String]) -> i32 {
 }
 
 fn ctl_one(args: &[String]) -> i32 {
-    let path = std::env::var_os("FD_SOCK").map(PathBuf::from).or_else(newest_socket);
-    let Some(path) = path else {
+    let Some(path) = socket() else {
         eprintln!("finedesktop ctl: no running finedesktop (set FD_SOCK)");
         return 2;
     };

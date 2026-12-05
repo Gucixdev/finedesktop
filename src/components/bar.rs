@@ -32,7 +32,7 @@ use super::{
 };
 use crate::{
     Desktop,
-    config::BarPos,
+    config::{BarPos, Config},
 };
 
 smithay::backend::renderer::element::render_elements! {
@@ -50,7 +50,7 @@ enum Gfx {
 }
 
 #[derive(Debug, Clone, Hash)]
-struct Item {
+pub(super) struct Item {
     text: String,
     fg: Rgb,
     bg: Option<Rgb>,
@@ -194,138 +194,208 @@ fn hash_of<T: Hash>(t: &T) -> u64 {
     h.finish()
 }
 
+/// What the status bar shows that only the compositor knows, for one monitor: the same for the bar drawn here and
+/// for the bar program (`barproc.rs`).
+#[derive(Debug, Clone, Default, PartialEq, Hash)]
+pub(super) struct Facts {
+    /// the open workspace, from 0
+    pub cur: usize,
+    pub workspaces: usize,
+    /// bit `i`: workspace `i` has windows
+    pub occupied: u32,
+    pub layout: String,
+    /// (app, text) of the notification on the bar
+    pub note: Option<(String, String)>,
+    /// do-not-disturb or snoozed: how many were missed
+    pub dnd: Option<usize>,
+}
+
+/// (left, centre, right) items of a status bar.
+pub(super) type Zones = (Vec<Item>, Vec<Item>, Vec<Item>);
+
+pub(super) fn items(c: &Config, m: &Facts, sh: &widgets::Shared) -> Zones {
+    let t = &c.theme;
+    let one = |name: &str, out: &mut Vec<Item>| match name {
+        "tags" => {
+            for i in 0..m.workspaces {
+                // the open workspace is shown as >n<, the others as " n "
+                if i == m.cur {
+                    out.push(Item { text: format!(">{}<", i + 1), fg: t.sel_fg, bg: Some(t.sel_bg), gfx: Gfx::None });
+                } else if m.occupied >> i & 1 == 1 {
+                    out.push(it(format!(" {} ", i + 1), t.fg));
+                } else {
+                    out.push(it(format!(" {} ", i + 1), t.dim));
+                }
+            }
+        }
+        "layout" => out.push(it(format!("[{}]", m.layout), t.accent)),
+        "cpu" => out.push(it(format!("cpu {}%", sh.cpu), stats::level_color(sh.cpu, t.fg, t))),
+        "ram" => out.push(it(format!("ram {}%", sh.ram), stats::level_color(sh.ram, t.fg, t))),
+        "swap" => {
+            if let Some(v) = sh.swap {
+                out.push(it(format!("swap {v}%"), stats::level_color(v, t.fg, t)));
+            }
+        }
+        // history graph + the current percentage; both turn yellow from 60 % and red from 90 %
+        "cpu-graph" | "ram-graph" | "gpu-graph" | "vram-graph" | "swap-graph" => {
+            let key = name.trim_end_matches("-graph");
+            if let Some(h) = sh.hist.get(key).filter(|h| !h.is_empty()) {
+                let v = *h.last().unwrap_or(&0) as u32;
+                out.push(with_gfx(&format!("{key} {v}%"), stats::level_color(v, t.fg, t), Gfx::Graph(h.clone())));
+            }
+        }
+        // every real disk: name, used %, a fill bar
+        "disks" => {
+            for d in &sh.disks {
+                let v = d.used_pct();
+                out.push(with_gfx(&format!("{} {v}%", d.label()), stats::level_color(v, t.fg, t), Gfx::Fill(v as u8)));
+            }
+        }
+        "disk" => {
+            if let Some((_, free)) = sh.disk {
+                out.push(it(format!("disk {} free", widgets::human(free)), t.fg));
+            }
+        }
+        "disk-bar" => {
+            if let Some((total, free)) = sh.disk {
+                let used = (total - free.min(total)) * 100 / total;
+                out.push(with_gfx(&format!("disk {used}%"), stats::level_color(used as u32, t.fg, t), Gfx::Fill(used as u8)));
+            }
+        }
+        "|" => out.push(it("|", t.dim)),
+        "spk" | "vol" | "mic" => {
+            let (name, v) = if name == "mic" { ("mic", sh.mic) } else { ("spk", sh.vol) };
+            let (text, dim) = super::widgets::audio_label(name, v);
+            out.push(it(text, if dim { t.dim } else { t.fg }));
+        }
+        "gpu" => {
+            if let Some((g, _)) = sh.gpu {
+                out.push(it(format!("gpu {g}%"), stats::level_color(g, t.fg, t)));
+            }
+        }
+        "vram" => {
+            if let Some((_, v)) = sh.gpu {
+                out.push(it(format!("vram {v}%"), stats::level_color(v, t.fg, t)));
+            }
+        }
+        "bat" => {
+            if let Some((p, chg)) = sh.bat {
+                out.push(it(format!("bat {p}%{}", if chg { "+" } else { "" }), if p <= 15 && !chg { t.err } else { t.fg }));
+            }
+        }
+        "notify" => {
+            if let Some((app, text)) = &m.note {
+                let from = if app == "ctl" { String::new() } else { format!("{app}: ") };
+                out.push(it(format!("! {from}{}", text.chars().take(60).collect::<String>()), t.err));
+            } else if let Some(missed) = m.dnd {
+                out.push(it(if missed > 0 { format!("dnd ({missed})") } else { "dnd".into() }, t.dim));
+            }
+        }
+        "date" => out.push(it(widgets::now(&c.date_format), t.fg)),
+        "clock" | "time" => out.push(it(widgets::now(&c.clock_format), t.accent)),
+        other => {
+            if let Some(txt) = sh.text.get(other).filter(|s| !s.is_empty()) {
+                let (fg, txt) = match txt.split_once(' ') {
+                    Some((c, rest)) if c.starts_with('#') => (super::theme::parse_rgb(c).unwrap_or(t.fg), rest.to_string()),
+                    _ => (t.fg, txt.clone()),
+                };
+                out.push(it(txt, fg));
+            }
+        }
+    };
+    // `stats` is a shorthand for the whole set
+    const STATS: [&str; 6] = ["cpu-graph", "gpu-graph", "ram-graph", "vram-graph", "swap-graph", "disks"];
+    let expand = |names: &Vec<String>| -> Vec<String> { names.iter().flat_map(|n| if n == "stats" { STATS.iter().map(|s| s.to_string()).collect() } else { vec![n.clone()] }).collect() };
+    let zones = tidy([expand(&c.bar_left), expand(&c.bar_center), expand(&c.bar_right)]);
+    let sep = it("|", t.dim);
+    let is_sep = |i: &Item| i.text == "|" && i.gfx == Gfx::None;
+    let fill = |names: &Vec<String>| -> Vec<Item> {
+        let mut out: Vec<Item> = Vec::new();
+        let mut last: Option<&str> = None;
+        for n in names {
+            if n == "|" {
+                if out.last().is_some_and(|i| !is_sep(i)) {
+                    out.push(sep.clone());
+                }
+                last = None;
+                continue;
+            }
+            let before = out.len();
+            one(n, &mut out);
+            if out.len() == before {
+                continue;
+            }
+            let k = kind(n);
+            // neighbours of different kinds are told apart by a separator the bar draws itself
+            if last.is_some_and(|l| l != k) && before > 0 && !is_sep(&out[before - 1]) {
+                out.insert(before, sep.clone());
+            }
+            last = Some(k);
+        }
+        while out.last().is_some_and(&is_sep) {
+            out.pop();
+        }
+        out
+    };
+    let (left, center, right) = (fill(&zones[0]), fill(&zones[1]), fill(&zones[2]));
+    (left, center, right)
+}
+
+/// The whole status bar onto a canvas of `w` by `bh` pixels.
+pub(super) fn paint(cv: &mut Canvas, (left, center, right): &Zones, w: i32, bh: i32, scale: i32, t: &super::theme::Theme, pos: BarPos) {
+    let pad = 6;
+    let (fcw, fch) = { let f = font::Font::current(); (f.w, f.h) };
+    let ty = (bh - fch * scale) / 2;
+    cv.rect(0, 0, w, bh, t.bar_bg);
+    let cw = fcw * scale;
+    // the left zone is packed tighter than the others (half padding)
+    let slot = |i: &Item, p: i32| item_w(i, cw, scale) + if i.bg.is_some() { 0 } else { p };
+    let widths = |v: &[Item], p: i32| -> Vec<i32> { v.iter().map(|i| slot(i, p)).collect() };
+    let fit = barfit::fit(w, pad * 2, &widths(&left, pad), &widths(&center, pad * 2), &widths(&right, pad * 2));
+    // one item in a slot starting at x; text and picture are clipped at `clip` so a zone never paints into its neighbour
+    let mut put = |i: &Item, x: i32, p: i32, clip: i32| {
+        let sw = slot(i, p);
+        if let Some(bg) = i.bg {
+            cv.rect(x, 0, sw.min(clip - x).max(0), bh, bg);
+        }
+        let tx = x + if i.bg.is_some() { 0 } else { p / 2 };
+        cv.text(tx, ty, &i.text, if i.gfx == Gfx::None { i.fg } else { t.dim }, scale, clip);
+        if i.gfx != Gfx::None {
+            let gx = tx + i.text.chars().count() as i32 * cw + if i.text.is_empty() { 0 } else { cw / 2 };
+            if gx + gfx_w(&i.gfx, cw, scale) <= clip {
+                draw_gfx(cv, i, gx, bh, cw, scale, t);
+            }
+        }
+        sw
+    };
+    let mut x = 0;
+    for i in &left[..fit.left] {
+        x += put(i, x, pad, fit.center_x);
+    }
+    let mut x = fit.center_x;
+    let cend = x + widths(&center, pad * 2).iter().sum::<i32>();
+    for i in center {
+        x += put(i, x, pad * 2, cend.min(w));
+    }
+    let mut rx = w;
+    for i in right[fit.right_skip..].iter().rev() {
+        rx -= slot(i, pad * 2);
+        put(i, rx, pad * 2, w);
+    }
+    cv.rect(0, if pos == BarPos::Top { bh - 1 } else { 0 }, w, 1, t.border_normal);
+}
+
 impl Desktop {
-    /// (left, centre, right) items of the status bar of monitor `mi`.
-    fn bar_items(&self, mi: usize) -> (Vec<Item>, Vec<Item>, Vec<Item>) {
-        let c = &self.config;
-        let t = &c.theme;
+    pub(super) fn bar_facts(&self, mi: usize) -> Facts {
         let m = &self.mons[mi];
-        let sh = self.widgets.shared.lock().unwrap();
-        let one = |name: &str, out: &mut Vec<Item>| match name {
-            "tags" => {
-                for (i, ws) in m.ws.iter().enumerate() {
-                    // the open workspace is shown as >n<, the others as " n "
-                    if i == m.cur {
-                        out.push(Item { text: format!(">{}<", i + 1), fg: t.sel_fg, bg: Some(t.sel_bg), gfx: Gfx::None });
-                    } else if !ws.clients.is_empty() {
-                        out.push(it(format!(" {} ", i + 1), t.fg));
-                    } else {
-                        out.push(it(format!(" {} ", i + 1), t.dim));
-                    }
-                }
-            }
-            "layout" => out.push(it(format!("[{}]", m.ws[m.cur].layout.name()), t.accent)),
-            "cpu" => out.push(it(format!("cpu {}%", sh.cpu), stats::level_color(sh.cpu, t.fg, t))),
-            "ram" => out.push(it(format!("ram {}%", sh.ram), stats::level_color(sh.ram, t.fg, t))),
-            "swap" => {
-                if let Some(v) = sh.swap {
-                    out.push(it(format!("swap {v}%"), stats::level_color(v, t.fg, t)));
-                }
-            }
-            // history graph + the current percentage; both turn yellow from 60 % and red from 90 %
-            "cpu-graph" | "ram-graph" | "gpu-graph" | "vram-graph" | "swap-graph" => {
-                let key = name.trim_end_matches("-graph");
-                if let Some(h) = sh.hist.get(key).filter(|h| !h.is_empty()) {
-                    let v = *h.last().unwrap_or(&0) as u32;
-                    out.push(with_gfx(&format!("{key} {v}%"), stats::level_color(v, t.fg, t), Gfx::Graph(h.clone())));
-                }
-            }
-            // every real disk: name, used %, a fill bar
-            "disks" => {
-                for d in &sh.disks {
-                    let v = d.used_pct();
-                    out.push(with_gfx(&format!("{} {v}%", d.label()), stats::level_color(v, t.fg, t), Gfx::Fill(v as u8)));
-                }
-            }
-            "disk" => {
-                if let Some((_, free)) = sh.disk {
-                    out.push(it(format!("disk {} free", widgets::human(free)), t.fg));
-                }
-            }
-            "disk-bar" => {
-                if let Some((total, free)) = sh.disk {
-                    let used = (total - free.min(total)) * 100 / total;
-                    out.push(with_gfx(&format!("disk {used}%"), stats::level_color(used as u32, t.fg, t), Gfx::Fill(used as u8)));
-                }
-            }
-            "|" => out.push(it("|", t.dim)),
-            "spk" | "vol" | "mic" => {
-                let (name, v) = if name == "mic" { ("mic", sh.mic) } else { ("spk", sh.vol) };
-                let (text, dim) = super::widgets::audio_label(name, v);
-                out.push(it(text, if dim { t.dim } else { t.fg }));
-            }
-            "gpu" => {
-                if let Some((g, _)) = sh.gpu {
-                    out.push(it(format!("gpu {g}%"), stats::level_color(g, t.fg, t)));
-                }
-            }
-            "vram" => {
-                if let Some((_, v)) = sh.gpu {
-                    out.push(it(format!("vram {v}%"), stats::level_color(v, t.fg, t)));
-                }
-            }
-            "bat" => {
-                if let Some((p, chg)) = sh.bat {
-                    out.push(it(format!("bat {p}%{}", if chg { "+" } else { "" }), if p <= 15 && !chg { t.err } else { t.fg }));
-                }
-            }
-            "notify" => {
-                if let Some(n) = self.notes.current() {
-                    let from = if n.app == "ctl" { String::new() } else { format!("{}: ", n.app) };
-                    out.push(it(format!("! {from}{}", n.text.chars().take(60).collect::<String>()), t.err));
-                } else if self.notes.dnd || self.notes.snoozed() {
-                    let missed = self.notes.missed();
-                    out.push(it(if missed > 0 { format!("dnd ({missed})") } else { "dnd".into() }, t.dim));
-                }
-            }
-            "date" => out.push(it(widgets::now(&c.date_format), t.fg)),
-            "clock" | "time" => out.push(it(widgets::now(&c.clock_format), t.accent)),
-            other => {
-                if let Some(txt) = sh.text.get(other).filter(|s| !s.is_empty()) {
-                    let (fg, txt) = match txt.split_once(' ') {
-                        Some((c, rest)) if c.starts_with('#') => (super::theme::parse_rgb(c).unwrap_or(t.fg), rest.to_string()),
-                        _ => (t.fg, txt.clone()),
-                    };
-                    out.push(it(txt, fg));
-                }
-            }
-        };
-        // `stats` is a shorthand for the whole set
-        const STATS: [&str; 6] = ["cpu-graph", "gpu-graph", "ram-graph", "vram-graph", "swap-graph", "disks"];
-        let expand = |names: &Vec<String>| -> Vec<String> { names.iter().flat_map(|n| if n == "stats" { STATS.iter().map(|s| s.to_string()).collect() } else { vec![n.clone()] }).collect() };
-        let zones = tidy([expand(&c.bar_left), expand(&c.bar_center), expand(&c.bar_right)]);
-        let sep = it("|", t.dim);
-        let is_sep = |i: &Item| i.text == "|" && i.gfx == Gfx::None;
-        let fill = |names: &Vec<String>| -> Vec<Item> {
-            let mut out: Vec<Item> = Vec::new();
-            let mut last: Option<&str> = None;
-            for n in names {
-                if n == "|" {
-                    if out.last().is_some_and(|i| !is_sep(i)) {
-                        out.push(sep.clone());
-                    }
-                    last = None;
-                    continue;
-                }
-                let before = out.len();
-                one(n, &mut out);
-                if out.len() == before {
-                    continue;
-                }
-                let k = kind(n);
-                // neighbours of different kinds are told apart by a separator the bar draws itself
-                if last.is_some_and(|l| l != k) && before > 0 && !is_sep(&out[before - 1]) {
-                    out.insert(before, sep.clone());
-                }
-                last = Some(k);
-            }
-            while out.last().is_some_and(&is_sep) {
-                out.pop();
-            }
-            out
-        };
-        let (left, center, right) = (fill(&zones[0]), fill(&zones[1]), fill(&zones[2]));
-        (left, center, right)
+        Facts {
+            cur: m.cur,
+            workspaces: m.ws.len(),
+            occupied: m.ws.iter().enumerate().take(32).filter(|(_, w)| !w.clients.is_empty()).fold(0, |bits, (i, _)| bits | 1 << i),
+            layout: m.ws[m.cur].layout.name().to_string(),
+            note: self.notes.current().map(|n| (n.app.clone(), n.text.clone())),
+            dnd: (self.notes.dnd || self.notes.snoozed()).then(|| self.notes.missed()),
+        }
     }
 
     pub(super) fn cached(&mut self, key: String, w: i32, h: i32, hash: u64, draw: impl FnOnce(&mut Canvas)) -> MemoryRenderBuffer {
@@ -359,7 +429,6 @@ pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
     let name = output.name();
     let pad = 6;
     let (fcw, fch) = { let f = font::Font::current(); (f.w, f.h) };
-    let ty = (bh - fch * scale) / 2;
 
     // window borders (inside the window rectangle), focused one in the focus colour
     if t.border > 0 {
@@ -422,50 +491,13 @@ pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
     }
 
     // status bar
-    if pos != BarPos::Off {
-        let (left, center, right) = state.bar_items(mi);
+    if pos != BarPos::Off && !state.barsup.external {
+        let facts = state.bar_facts(mi);
+        let zones = items(&state.config, &facts, &state.widgets.shared.lock().unwrap());
         let w = geo.size.w;
         let key = format!("{name}:bar");
-        let hash = hash_of(&(&left, &center, &right, w, bh, t.name.clone(), scale));
-        let buf = state.cached(key, w, bh, hash, |cv| {
-            cv.rect(0, 0, w, bh, t.bar_bg);
-            let cw = fcw * scale;
-            // the left zone is packed tighter than the others (half padding)
-            let slot = |i: &Item, p: i32| item_w(i, cw, scale) + if i.bg.is_some() { 0 } else { p };
-            let widths = |v: &[Item], p: i32| -> Vec<i32> { v.iter().map(|i| slot(i, p)).collect() };
-            let fit = barfit::fit(w, pad * 2, &widths(&left, pad), &widths(&center, pad * 2), &widths(&right, pad * 2));
-            // one item in a slot starting at x; text and picture are clipped at `clip` so a zone never paints into its neighbour
-            let mut put = |i: &Item, x: i32, p: i32, clip: i32| {
-                let sw = slot(i, p);
-                if let Some(bg) = i.bg {
-                    cv.rect(x, 0, sw.min(clip - x).max(0), bh, bg);
-                }
-                let tx = x + if i.bg.is_some() { 0 } else { p / 2 };
-                cv.text(tx, ty, &i.text, if i.gfx == Gfx::None { i.fg } else { t.dim }, scale, clip);
-                if i.gfx != Gfx::None {
-                    let gx = tx + i.text.chars().count() as i32 * cw + if i.text.is_empty() { 0 } else { cw / 2 };
-                    if gx + gfx_w(&i.gfx, cw, scale) <= clip {
-                        draw_gfx(cv, i, gx, bh, cw, scale, &t);
-                    }
-                }
-                sw
-            };
-            let mut x = 0;
-            for i in &left[..fit.left] {
-                x += put(i, x, pad, fit.center_x);
-            }
-            let mut x = fit.center_x;
-            let cend = x + widths(&center, pad * 2).iter().sum::<i32>();
-            for i in &center {
-                x += put(i, x, pad * 2, cend.min(w));
-            }
-            let mut rx = w;
-            for i in right[fit.right_skip..].iter().rev() {
-                rx -= slot(i, pad * 2);
-                put(i, rx, pad * 2, w);
-            }
-            cv.rect(0, if pos == BarPos::Top { bh - 1 } else { 0 }, w, 1, t.border_normal);
-        });
+        let hash = hash_of(&(&zones, w, bh, t.name.clone(), scale));
+        let buf = state.cached(key, w, bh, hash, |cv| paint(cv, &zones, w, bh, scale, &t, pos));
         let y = if pos == BarPos::Top { 0 } else { geo.size.h - bh };
         if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, (0.0, y as f64), &buf, None, None, None, Kind::Unspecified) {
             out.push(e.into());

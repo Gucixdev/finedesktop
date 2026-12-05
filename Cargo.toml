@@ -11,6 +11,8 @@ bitflags = "2.2.1"
 tracing = "0.1"
 libc = "0.2.191"
 finedesktop-engine = { path = "engine" }
+# the layer-shell client of the bar program (libc only)
+lazyui = { git = "https://github.com/Gucixdev/lazyUI-rs", rev = "0d4fa0f3917d56684f1a341c32113f73f67e0ffd", default-features = false }
 
 # vendored on purpose: the whole stack stays readable and patchable
 [dependencies.smithay]

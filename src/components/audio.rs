@@ -61,6 +61,7 @@ impl Desktop {
         if let Some(s) = slot.as_mut() {
             s.0 = p;
         }
+        self.bar_dirty = true;
         "ok".into()
     }
 
@@ -75,6 +76,7 @@ impl Desktop {
         if let Some(s) = slot.as_mut() {
             s.1 = on.unwrap_or(!s.1);
         }
+        self.bar_dirty = true;
         "ok".into()
     }
 

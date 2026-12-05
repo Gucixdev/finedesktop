@@ -149,6 +149,10 @@ impl Desktop {
             self.each(|c, d| c.tick(d));
             self.emit(Event::tick());
         }
+        if self.bar_dirty && self.bus.listening("bar") {
+            self.bar_dirty = false;
+            self.emit(Event::bar());
+        }
     }
 
     pub fn set_component(&mut self, name: &str, on: bool) -> String {

@@ -21,11 +21,15 @@ impl WlrLayerShellHandler for Desktop {
     }
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, output: Option<WlOutput>, _layer: Layer, namespace: String) {
-        let out = output
-            .as_ref()
-            .and_then(Output::from_resource)
-            .or_else(|| self.mons.get(self.focus_mon).map(|m| m.output.clone()))
-            .or_else(|| self.space.outputs().next().cloned());
+        let out = match namespace.strip_prefix(crate::components::barproc::NAMESPACE) {
+            // the bar program names its monitor; one that is gone gets no bar elsewhere
+            Some(name) => self.mons.iter().find(|m| m.output.name() == name).map(|m| m.output.clone()),
+            None => output
+                .as_ref()
+                .and_then(Output::from_resource)
+                .or_else(|| self.mons.get(self.focus_mon).map(|m| m.output.clone()))
+                .or_else(|| self.space.outputs().next().cloned()),
+        };
         let Some(out) = out else {
             surface.send_close();
             return;
@@ -38,10 +42,12 @@ impl WlrLayerShellHandler for Desktop {
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
         let outs: Vec<Output> = self.space.outputs().cloned().collect();
+        let mut bar = false;
         for o in outs {
             let mut map = layer_map_for_output(&o);
             let found = map.layers().find(|l| l.layer_surface() == &surface).cloned();
             if let Some(l) = found {
+                bar |= l.namespace().starts_with(crate::components::barproc::NAMESPACE);
                 map.unmap_layer(&l);
             }
         }
@@ -49,7 +55,10 @@ impl WlrLayerShellHandler for Desktop {
             self.layer_focus = None;
         }
         self.retile();
-        self.refocus();
+        // a bar never has the keyboard, and refocusing would pull the pointer to the focused window at every restart
+        if !bar {
+            self.refocus();
+        }
     }
 }
 

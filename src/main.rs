@@ -27,6 +27,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().map(String::as_str) == Some("ctl") {
         std::process::exit(ipc::ctl(&args[1..]));
     }
+    // the status bar, as its own program; the desktop starts it
+    if args.first().map(String::as_str) == Some("bar") {
+        std::process::exit(components::barproc::run());
+    }
     // busybox style: `fd-notify hi` is `finedesktop ctl notify hi` (see the `links` script), so each thing is its own command
     let exe = std::env::args().next().map(|a| std::path::Path::new(&a).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).unwrap_or_default();
     if let Some(cmd) = exe.strip_prefix("fd-") {
@@ -77,6 +81,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     state.add_component(Box::new(components::crash::Crash));
+    state.add_component(Box::new(components::barproc::Bar));
     state.add_component(Box::new(components::autostart::Autostart));
     state.add_component(Box::new(components::restore::Restore::default()));
     state.add_component(Box::new(components::power::Power::default()));

@@ -100,8 +100,10 @@ pub struct Desktop {
     pub menu: Option<crate::components::menu::Menu>,
     /// the navigation key held in the menu (repeated by `menu_hold_step`)
     pub menu_hold: Option<crate::components::menu::Hold>,
-    /// something the bar shows changed; redraw on the next frame
+    /// something a bar shows changed; the `bar` event goes out on the next frame
     pub bar_dirty: bool,
+    /// the bar program: running, and painting in our place (components/barproc.rs)
+    pub barsup: crate::components::barproc::Supervisor,
     /// the login panel, while it covers the desktop
     pub login: Option<crate::components::qlogin::Login>,
     /// `ctl set KEY VALUE` without `-s`: values in force that the config files do not hold (gone at the next reload)
@@ -228,6 +230,7 @@ impl Desktop {
             theme_draft: None,
             input_devices: Vec::new(),
             bar_dirty: true,
+            barsup: Default::default(),
             login: None,
             runtime_set: Vec::new(),
             known: Default::default(),
@@ -863,7 +866,7 @@ impl Desktop {
     }
 
     pub fn run_action(&mut self, a: Action) -> String {
-        if !matches!(a, Action::Log(_) | Action::State(_) | Action::Get(_)) {
+        if !matches!(a, Action::Log(_) | Action::State(_) | Action::StateBar | Action::Get(_)) {
             tracing::info!("action: {a:?}");
         }
         let n_mon = self.mons.len();
@@ -909,6 +912,7 @@ impl Desktop {
             }
             Action::State(true) => return self.report_json(),
             Action::State(false) => return self.report(),
+            Action::StateBar => return self.bar_state(),
             Action::Name(text) => return self.name_cmd(&text),
             Action::Session(what) => return self.session_cmd(&what),
             Action::Autostart(arg) => return self.autostart_cmd(&arg),
@@ -939,13 +943,21 @@ impl Desktop {
             Action::Screenrecord(how) => return self.screenrecord_cmd(&how),
             Action::Bar(how) => {
                 use crate::config::BarPos;
+                if how == "restart" {
+                    // a program started while its component is off would never be started again
+                    if !self.config.bar_process || !self.life.slots.iter().any(|s| s.c.name() == "bar" && s.on) {
+                        return "error: the bar program is off (bar_process = on, ctl enable bar)".into();
+                    }
+                    self.bar_restart();
+                    return "ok".into();
+                }
                 let c = &mut self.config;
                 c.bar = match how.as_str() {
                     "top" => BarPos::Top,
                     "bottom" => BarPos::Bottom,
                     "off" | "hide" => BarPos::Off,
                     "toggle" => if c.bar == BarPos::Off { BarPos::Top } else { BarPos::Off },
-                    _ => return "error: bar top|bottom|off|toggle".into(),
+                    _ => return "error: bar top|bottom|off|toggle|restart".into(),
                 };
                 self.bar_dirty = true;
                 self.retile();

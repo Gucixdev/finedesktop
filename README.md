@@ -12,7 +12,8 @@ Smithay is vendored in `vendor/smithay` on purpose: the whole stack stays readab
     ./install            # build, then replace ~/.local/bin/finedesktop; the previous one stays as finedesktop.old
     ./install rollback   # put the previous one back (from a text console, if the new one does not come up)
 
-Nothing is restarted: the new binary is used from the next login. A failed build changes nothing.
+Nothing is restarted: the new binary is used from the next login. A failed build changes nothing. The status bar is the
+exception, see below.
 
 ## Console login instead of SDDM
 
@@ -80,7 +81,7 @@ Key actions are wired but only the layout math is covered by tests (`cargo test`
 ./target/release/finedesktop          # on a tty: DRM + libinput via seatd; inside another compositor: a window
 finedesktop ctl theme list|NAME       # look: dwl zen matrix catpuccino dracula steam official-dark official-light
 finedesktop ctl mode list|NAME|off    # behaviour: gamemode ecomode afkmode (nightmode/daymode also change the theme, optional)
-finedesktop ctl bar toggle|top|bottom|off
+finedesktop ctl bar toggle|top|bottom|off|restart
 finedesktop ctl emit NAME TEXT        # a user event for hooks and subscribers
 finedesktop ctl subscribe             # one line per event: start open close focus title tag layout output theme mode reload user minute
 ```
@@ -89,6 +90,7 @@ Config dir: `$FD_CONFIG_DIR` or `~/.config/finedesktop/`: `config`, `themes/NAME
 started in the background with `FD_*` variables), `widgets/NAME` (executable, shown in the bar when its name is in
 `bar_left` / `bar_center` / `bar_right`), `segment = NAME SECONDS COMMAND` in the config. Examples are in `examples/`.
 The bar has three zones that never overlap: `bar_left` (default `tags layout notify`), `bar_center` (`date time`, always whole and in the middle, it slides toward the side with spare room) and `bar_right` (the statistics). What does not fit is dropped: the end of the left zone first (the notification), then the inner end of the right zone. Code: `src/components/barfit.rs`.
+The bar is its own program, `finedesktop bar`, a layer-shell client that the desktop starts and starts again when it dies. After changing how the bar looks or what it samples: `./install`, then `finedesktop ctl bar restart`; windows stay, no relogin. A change in what the desktop tells it (`ctl state bar`: workspaces, layout, notification, volume, settings) still needs the new desktop. `ctl subscribe bar` is one line whenever something on a bar may have changed. `bar_process = off` or `ctl disable bar` draws it inside the desktop instead, which also happens after the program dies three times in a row. Code: `src/components/barproc.rs`, drawing in `src/components/bar.rs`.
 Built-in bar items: `cpu gpu ram vram swap` (numbers), `cpu-graph gpu-graph ram-graph vram-graph swap-graph` (percentage plus the last 30 samples as a mini graph), `disk` (free space) and `disk-bar` (used, as a bar) of the filesystem named by `disk = PATH`, `disks` (every real disk: name, used %, fill bar; a device mounted several times counts once) and `stats` = `cpu-graph gpu-graph ram-graph vram-graph swap-graph disks` in one word (`bar_right = stats clock`). Every percentage and graph column is normal below 60%, the theme's `warn` (yellow, theme key `warn = #rrggbb`) from 60% and `err` (red, theme key `err = #rrggbb`; the old name `urgent` still reads) from 90%. Code: `src/components/stats.rs`.
 Menu: Aplikacje lists Flatpak, Natywne, Terminal (apps with `Terminal=true`), Gry, Skrypty (`<config dir>/scripts/`) and AppImage (executable `*.AppImage` in ~/Applications, ~/AppImages, ~/.local/share/AppImage, ~/.local/bin, ~/Downloads, two folders deep). Ustawienia > Czcionki picks the global font (`font =`, a `.bdf`/`.psf` from `<config dir>/fonts/` or ~/.local/share/fonts) and the scale; foot's `font=` follows only when fontconfig resolves the file.
 

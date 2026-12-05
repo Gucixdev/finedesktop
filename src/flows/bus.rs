@@ -32,7 +32,7 @@ pub struct Bus {
 }
 
 /// Fire constantly: never delivered to `*`, never to `on-event`, and `update`/`fixupdate` never to a script at all.
-pub const HOT: [&str; 3] = ["update", "fixupdate", "tick"];
+pub const HOT: [&str; 4] = ["update", "fixupdate", "tick", "bar"];
 
 pub fn is_hot(kind: &str) -> bool {
     HOT.contains(&kind)
