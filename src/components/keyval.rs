@@ -70,6 +70,8 @@ impl Desktop {
             "font" => return c.font.clone(),
             "font_scale" => return c.font_scale.to_string(),
             "gap" => return c.gap.to_string(),
+            // also set by `prefer_terminal`, which the lookup in the file below would miss
+            "terminal" => return c.terminal.clone(),
             _ => {}
         }
         if let Some((_, v)) = self.runtime_set.iter().rev().find(|(k, _)| k == key) {
