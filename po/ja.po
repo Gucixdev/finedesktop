@@ -615,3 +615,12 @@ msgstr "無操作でサスペンド(分、0=なし)"
 msgid "Network (netman)"
 msgstr "ネットワーク(netman)"
 
+msgid "wrong!"
+msgstr "違います!"
+
+msgid "error!"
+msgstr "エラー!"
+
+msgid "caps lock"
+msgstr "Caps Lock"
+

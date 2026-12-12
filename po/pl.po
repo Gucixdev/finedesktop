@@ -615,3 +615,12 @@ msgstr "Uśpij po bezczynności (minuty, 0 = nigdy)"
 msgid "Network (netman)"
 msgstr "Sieć (netman)"
 
+msgid "wrong!"
+msgstr "źle!"
+
+msgid "error!"
+msgstr "błąd!"
+
+msgid "caps lock"
+msgstr "caps lock"
+

@@ -615,3 +615,12 @@ msgstr ""
 msgid "Network (netman)"
 msgstr ""
 
+msgid "wrong!"
+msgstr ""
+
+msgid "error!"
+msgstr ""
+
+msgid "caps lock"
+msgstr ""
+

@@ -615,3 +615,12 @@ msgstr "Suspender tras inactividad (minutos, 0 = nunca)"
 msgid "Network (netman)"
 msgstr "Red (netman)"
 
+msgid "wrong!"
+msgstr "¡mal!"
+
+msgid "error!"
+msgstr "¡error!"
+
+msgid "caps lock"
+msgstr "bloq mayús"
+

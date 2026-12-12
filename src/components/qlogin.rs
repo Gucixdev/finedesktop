@@ -171,12 +171,14 @@ fn draw(cv: &mut Canvas, form: &Form, th: &Theme, scale: i32) {
     // the cursor never moves: no stars, no length, no sign of typing
     cv.rect(ox + 4 * cw, oy + 5 * ch, cw, ch, th.fg);
     if failed {
-        let word = if form.status == Status::Wrong { "wrong!" } else { "error!" };
-        cv.text(ox + (1 + (PANEL.0 - 2 - word.len() as i32) / 2) * cw, oy + 7 * ch, word, th.err, scale, right);
+        let word = crate::i18n::tr(if form.status == Status::Wrong { "wrong!" } else { "error!" });
+        let wide = Canvas::text_width(&word, scale);
+        cv.text(ox + cw + (PANEL.0 - 2) * cw / 2 - wide / 2, oy + 7 * ch, &word, th.err, scale, right);
     }
     if form.caps {
-        let word = "caps lock";
-        cv.text(ox + (PANEL.0 - word.len() as i32) / 2 * cw, oy + (PANEL.1 + 1) * ch, word, th.warn, scale, right);
+        let word = crate::i18n::tr("caps lock");
+        let wide = Canvas::text_width(&word, scale);
+        cv.text(ox + PANEL.0 * cw / 2 - wide / 2, oy + (PANEL.1 + 1) * ch, &word, th.warn, scale, right);
     }
 }
 
