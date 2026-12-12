@@ -199,13 +199,19 @@ fn master_width(width: i32, nmaster: usize, nstack: usize, mfact: f32) -> i32 {
     }
 }
 
-/// Stack `count` cells vertically inside `col`; integer rounding is absorbed evenly.
+/// Edge `i` of `count` equal parts of `total` pixels: the exact `total * i / count` rounded to the nearest pixel. Every
+/// edge is then as near to its exact place as a whole pixel can be (the optimum, held by `julia/run`), and parts differ
+/// by at most one pixel; the old "remaining / parts left" put every spare pixel at the end.
+fn cut(total: i32, count: usize, i: usize) -> i32 {
+    let (t, c, i) = (total as i64, count as i64, i as i64);
+    ((2 * t * i + c) / (2 * c)) as i32
+}
+
+/// Stack `count` cells vertically inside `col`; integer rounding is spread evenly.
 fn column(out: &mut Vec<Rect>, col: Rect, count: usize, gap: i32) {
-    let mut y = col.y;
     for i in 0..count {
-        let h = (col.y + col.h - y) / (count - i) as i32;
-        out.push(pad(Rect { x: col.x, y, w: col.w, h }, gap));
-        y += h;
+        let (top, bottom) = (cut(col.h, count, i), cut(col.h, count, i + 1));
+        out.push(pad(Rect { x: col.x, y: col.y + top, w: col.w, h: bottom - top }, gap));
     }
 }
 
@@ -216,17 +222,13 @@ fn grid(area: Rect, n: usize, gap: i32) -> Vec<Rect> {
     let cols = (1..=n).find(|c| c * c >= n).unwrap_or(1);
     let rows = n.div_ceil(cols);
     let mut out = Vec::with_capacity(n);
-    let mut y = area.y;
     for r in 0..rows {
-        let h = (area.y + area.h - y) / (rows - r) as i32;
+        let (top, bottom) = (cut(area.h, rows, r), cut(area.h, rows, r + 1));
         let in_row = if r == rows - 1 { n - cols * (rows - 1) } else { cols };
-        let mut x = area.x;
         for c in 0..in_row {
-            let w = (area.x + area.w - x) / (in_row - c) as i32;
-            out.push(pad(Rect { x, y, w, h }, gap));
-            x += w;
+            let (left, right) = (cut(area.w, in_row, c), cut(area.w, in_row, c + 1));
+            out.push(pad(Rect { x: area.x + left, y: area.y + top, w: right - left, h: bottom - top }, gap));
         }
-        y += h;
     }
     out
 }
@@ -275,6 +277,22 @@ fn bar_layout(area: Rect, n: usize, focused: usize, p: &Params, kind: BarKind) -
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_column_is_cut_at_the_nearest_whole_pixels() {
+        // every part is floor or ceil of the exact height, they add up, and each inner edge is within half a pixel
+        for h in 1..=200i32 {
+            for n in 1..=(h as usize).min(9) {
+                let parts: Vec<i32> = (0..n).map(|i| cut(h, n, i + 1) - cut(h, n, i)).collect();
+                assert_eq!(parts.iter().sum::<i32>(), h);
+                assert!(parts.iter().all(|&p| p == h / n as i32 || p == (h + n as i32 - 1) / n as i32), "{h} {n} {parts:?}");
+                for i in 1..n {
+                    // |cut - h*i/n| <= 1/2, cross-multiplied
+                    assert!((2 * n as i32 * cut(h, n, i) - 2 * h * i as i32).abs() <= n as i32, "{h} {n} {i}");
+                }
+            }
+        }
+    }
+
     use super::*;
     const A: Rect = Rect { x: 0, y: 0, w: 1920, h: 1080 };
     fn p() -> Params {

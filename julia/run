@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# run - hold the tile column of the layout engine to the optimum of the whole-pixel split.
+#   julia/run   prints the heights engine/examples/column_cells.rs gets for H 1..120 x n 1..8 windows and, per case, solves the
+#               smallest worst edge error with devframework's Julia model (JuMP + HiGHS, both MIT) and compares.
+# Needs julia, cargo and the devframework checkout (DEVFRAMEWORK, default ../../../../devframework). Exit 0 when the
+# Rust is never worse than the optimum.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+dev=${DEVFRAMEWORK:-$(cd ../../../../../devframework 2>/dev/null && pwd || true)}
+[ -f "$dev/src/julia/Project.toml" ] || { echo "run: devframework not found (set DEVFRAMEWORK)" >&2; exit 2; }
+tmp=$(mktemp -d)
+(cd ../engine && cargo run -q --release --example column_cells) > "$tmp/rust"
+julia --project="$dev/src/julia" --startup-file=no columns.jl "$tmp/rust"

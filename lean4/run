@@ -4,6 +4,7 @@
 #               and Quot.sound are allowed; no sorry), scans the sources for sorry/native_decide, then has the Rust test
 #               `oracle_grid` and the Lean oracle print the same grid (12 heights x 4 tops x (41 cells + 4 x 575 clicks))
 #               and diffs them line by line.
+#               The same for the tile column: engine/examples/column_cells.rs against `oracle columns` (the model of `cut`).
 # Needs elan with leanprover/lean4:v4.36.0 (lake), cargo and bash. Exit 0 when every step passed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -27,8 +28,12 @@ n_thm=$(cat Finedesktop/*.lean | grep -c '^theorem')
 (cd .. && FD_ORACLE="$tmp/rust" cargo test --release -q oracle_grid >/dev/null)
 .lake/build/bin/oracle > "$tmp/lean"
 n=$(wc -l < "$tmp/lean")
+(cd ../engine && cargo run -q --release --example column_cells) > "$tmp/rcol"
+.lake/build/bin/oracle columns > "$tmp/lcol"
+cmp -s "$tmp/rcol" "$tmp/lcol" || { echo "oracle: the tile column differs from the model of cut:" >&2; diff "$tmp/rcol" "$tmp/lcol" | head -10 >&2; exit 1; }
+ncol=$(wc -l < "$tmp/lcol")
 if cmp -s "$tmp/rust" "$tmp/lean"; then
-	echo "oracle: $n cases, Rust and Lean agree; $n_thm theorems, axioms audited"
+	echo "oracle: $n + $ncol cases, Rust and Lean agree; $n_thm theorems, axioms audited"
 else
 	echo "oracle: MISMATCH, first differences (< Rust, > Lean):" >&2
 	diff "$tmp/rust" "$tmp/lean" | head -20 >&2

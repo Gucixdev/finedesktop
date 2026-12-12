@@ -5,8 +5,16 @@ open Finedesktop
 def hs : List Int := [-5, 0, 10, 50, 100, 101, 111, 112, 199, 200, 600, 1080]
 def tops : List Int := [0, 24, 40, 100]
 
-def main : IO Unit := do
+/-- The same lines as engine/examples/column_cells.rs: `H n h1 .. hn`, the parts `cut` makes of a column. -/
+def columns (out : IO.FS.Stream) : IO Unit := do
+  for h in [1:121] do
+    for n in [1:min h 8 + 1] do
+      let hs := (List.range n).map fun i => cut h n (i + 1) - cut h n i
+      out.putStr s!"{h} {n} {" ".intercalate (hs.map toString)}\n"
+
+def main (args : List String) : IO Unit := do
   let out ← IO.getStdout
+  if args == ["columns"] then return (← columns out)
   for h in hs do
     for top in tops do
       for n in [0:41] do
