@@ -315,6 +315,11 @@ fn pace_wait(cap: i32, since: Duration) -> Duration {
     Duration::from_micros(1_000_000 / cap as u64).saturating_sub(since)
 }
 
+/// How long an output with nothing to show waits before it looks again: 16 ms, or the frame period when `max_fps` is lower.
+fn idle_poll(cap: i32) -> Duration {
+    Duration::from_millis(16).max(pace_wait(cap, Duration::ZERO))
+}
+
 /// Draw one output and queue the frame. When nothing changed no vblank will come, so poll again shortly.
 fn render(state: &mut Desktop, crtc: crtc::Handle) {
     // the overlay needs `&mut Desktop` and the renderer at once: lift the backend out of the state meanwhile
@@ -330,6 +335,7 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     }
     let Some(head) = d.heads.get_mut(&crtc) else { return };
     head.last = std::time::Instant::now();
+    tracing::trace!(target: "fd_draw", "{}", head.output.name());
     let output = head.output.clone();
     let Some(geo) = state.space.output_geometry(&output) else { return };
 
@@ -378,7 +384,9 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     let _ = state.display_handle.flush_clients();
 
     if !queued {
-        state.loop_handle.insert_source(Timer::from_duration(Duration::from_millis(16)), move |_, _, s| {
+        // an idle screen has no vblank to wait for: poll at the frame limit too, or it draws 60 times a second for nothing
+        let poll = idle_poll(state.config.max_fps);
+        state.loop_handle.insert_source(Timer::from_duration(poll), move |_, _, s| {
             render(s, crtc);
             TimeoutAction::Drop
         }).ok();
@@ -408,5 +416,12 @@ mod tests {
         assert_eq!(pace_wait(0, Duration::ZERO), Duration::ZERO);
         assert_eq!(pace_wait(60, Duration::from_millis(30)), Duration::ZERO);
         assert_eq!(pace_wait(30, Duration::from_millis(10)), Duration::from_micros(33_333 - 10_000));
+    }
+
+    #[test]
+    fn an_idle_screen_polls_at_the_cap_not_faster() {
+        assert_eq!(idle_poll(0), Duration::from_millis(16));
+        assert_eq!(idle_poll(144), Duration::from_millis(16));
+        assert_eq!(idle_poll(30), Duration::from_micros(33_333));
     }
 }
