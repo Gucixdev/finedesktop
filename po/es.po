@@ -186,6 +186,9 @@ msgstr "El ratón sigue al foco"
 msgid "Restore apps after a restart"
 msgstr "Restaurar aplicaciones tras reiniciar"
 
+msgid "Desktop icons (the Desktop folder)"
+msgstr "Iconos del escritorio (carpeta Desktop)"
+
 msgid "Bar widgets"
 msgstr "Widgets de la barra"
 

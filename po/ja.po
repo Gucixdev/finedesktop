@@ -186,6 +186,9 @@ msgstr "マウスはフォーカスに追従"
 msgid "Restore apps after a restart"
 msgstr "再起動後にアプリを復元"
 
+msgid "Desktop icons (the Desktop folder)"
+msgstr "デスクトップアイコン（Desktop フォルダ）"
+
 msgid "Bar widgets"
 msgstr "バーのウィジェット"
 

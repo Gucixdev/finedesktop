@@ -186,6 +186,9 @@ msgstr "Mysz za fokusem"
 msgid "Restore apps after a restart"
 msgstr "Przywracaj aplikacje po restarcie"
 
+msgid "Desktop icons (the Desktop folder)"
+msgstr "Ikony pulpitu (folder Desktop)"
+
 msgid "Bar widgets"
 msgstr "Widgety paska"
 

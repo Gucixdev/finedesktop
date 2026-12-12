@@ -554,12 +554,13 @@ impl Desktop {
         }
     }
 
-    /// The widget is visible when forced on, or when automatic and monitor `mi` shows an empty workspace.
+    /// The widget is visible when forced on, or when automatic and monitor `mi` shows an empty workspace (never with
+    /// `desktop_icons = on`: the icons are what an empty workspace shows then).
     pub fn panel_visible(&self, mi: usize) -> bool {
         if !self.config.panels || self.welcome.docs.len() < 2 {
             return false;
         }
-        self.panel_show.unwrap_or_else(|| self.mons.get(mi).is_some_and(|m| m.ws[m.cur].clients.is_empty()))
+        self.panel_show.unwrap_or_else(|| !self.config.desktop_icons && self.mons.get(mi).is_some_and(|m| m.ws[m.cur].clients.is_empty()))
     }
 
     /// (x, y, w, h) of the widget inside output `mi`, in that output's pixels.

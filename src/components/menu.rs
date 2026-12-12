@@ -570,6 +570,7 @@ impl Desktop {
             t("Focus follows mouse", "focus_follows_mouse", c.focus_follows_mouse),
             t("Mouse follows focus", "mouse_follows_focus", c.mouse_follows_focus),
             t("Restore apps after a restart", "restore", c.restore),
+            t("Desktop icons (the Desktop folder)", "desktop_icons", c.desktop_icons),
             t("Bar widgets", "widgets", c.widgets),
             t("Welcome panel", "welcome_auto", c.panels),
             t("Menu stays open after launching (Esc closes it)", "menu_stay", c.menu_stay),

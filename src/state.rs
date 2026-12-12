@@ -111,6 +111,7 @@ pub struct Desktop {
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
+    pub desksup: crate::components::deskproc::Supervisor,
     /// the login panel, while it covers the desktop
     pub login: Option<crate::components::qlogin::Login>,
     /// `ctl set KEY VALUE` without `-s`: values in force that the config files do not hold (gone at the next reload)
@@ -244,6 +245,7 @@ impl Desktop {
             idle_inhibit_state,
             barsup: Default::default(),
             launchsup: Default::default(),
+            desksup: Default::default(),
             login: None,
             runtime_set: Vec::new(),
             known: Default::default(),

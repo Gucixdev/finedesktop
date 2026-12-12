@@ -16,6 +16,7 @@ pub mod widgets;
 pub mod bar;
 pub mod barfit;
 pub mod barproc;
+pub mod deskproc;
 pub mod apps;
 pub mod menu;
 pub mod calc;

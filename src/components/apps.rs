@@ -48,7 +48,7 @@ fn strip_codes(exec: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn parse(text: &str, flatpak: bool, id: &str) -> Option<App> {
+pub(crate) fn parse(text: &str, flatpak: bool, id: &str) -> Option<App> {
     let (mut name, mut exec, mut terminal, mut hidden, mut cats, mut app, mut icon) = (None, None, false, false, String::new(), true, String::new());
     let mut inside = false;
     for line in text.lines() {

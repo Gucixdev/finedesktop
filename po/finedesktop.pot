@@ -186,6 +186,9 @@ msgstr ""
 msgid "Restore apps after a restart"
 msgstr ""
 
+msgid "Desktop icons (the Desktop folder)"
+msgstr ""
+
 msgid "Bar widgets"
 msgstr ""
 
