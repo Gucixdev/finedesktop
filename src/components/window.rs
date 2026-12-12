@@ -73,14 +73,13 @@ impl Desktop {
                 self.tag_window(id, t, true);
             }
             let m = &mut self.mons[mi];
-            if let Some(to) = rule.ws.map(|n| (n - 1).min(m.ws.len() - 1)).filter(|to| *to != from) {
-                if let Some(pos) = m.ws[from].clients.iter().position(|w| Desktop::win_info(w).0 == id) {
+            if let Some(to) = rule.ws.map(|n| (n - 1).min(m.ws.len() - 1)).filter(|to| *to != from)
+                && let Some(pos) = m.ws[from].clients.iter().position(|w| Desktop::win_info(w).0 == id) {
                     let w = m.ws[from].clients.remove(pos);
                     m.ws[from].focus = m.ws[from].focus.min(m.ws[from].clients.len().saturating_sub(1));
                     m.ws[to].clients.insert(0, w);
                     m.ws[to].focus = 0;
                 }
-            }
             self.bar_dirty = true;
             self.refocus();
         }

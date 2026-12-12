@@ -100,11 +100,10 @@ pub fn scan() -> Vec<App> {
         let flatpak = d.to_string_lossy().contains("/flatpak/exports/");
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {
-            if e.path().extension().is_some_and(|x| x == "desktop") {
-                if let Some(a) = std::fs::read_to_string(e.path()).ok().and_then(|t| parse(&t, flatpak, &e.file_name().to_string_lossy())) {
+            if e.path().extension().is_some_and(|x| x == "desktop")
+                && let Some(a) = std::fs::read_to_string(e.path()).ok().and_then(|t| parse(&t, flatpak, &e.file_name().to_string_lossy())) {
                     v.push(a);
                 }
-            }
         }
     }
     v.sort_by_key(|a| a.name.to_lowercase());

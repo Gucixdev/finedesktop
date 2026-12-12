@@ -241,11 +241,10 @@ impl Theme {
         if name.is_empty() || name.contains('/') || name.starts_with('.') {
             return Err(format!("bad theme name {name:?}"));
         }
-        if let Some(dir) = crate::config::config_dir() {
-            if let Ok(text) = std::fs::read_to_string(dir.join("themes").join(name)) {
+        if let Some(dir) = crate::config::config_dir()
+            && let Ok(text) = std::fs::read_to_string(dir.join("themes").join(name)) {
                 return Theme::parse(name, &text);
             }
-        }
         match BUILTIN.iter().find(|(n, _)| *n == name) {
             Some((_, text)) => Theme::parse(name, text),
             None => Err(format!("unknown theme {name:?} (have: {})", Theme::list().join(" "))),
@@ -283,8 +282,8 @@ impl Theme {
 
     pub fn list() -> Vec<String> {
         let mut v: Vec<String> = BUILTIN.iter().map(|(n, _)| n.to_string()).collect();
-        if let Some(dir) = crate::config::config_dir() {
-            if let Ok(rd) = std::fs::read_dir(dir.join("themes")) {
+        if let Some(dir) = crate::config::config_dir()
+            && let Ok(rd) = std::fs::read_dir(dir.join("themes")) {
                 for e in rd.flatten() {
                     let n = e.file_name().to_string_lossy().to_string();
                     if !n.starts_with('.') && !v.contains(&n) {
@@ -292,7 +291,6 @@ impl Theme {
                     }
                 }
             }
-        }
         v
     }
 }

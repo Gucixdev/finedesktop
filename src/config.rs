@@ -613,13 +613,12 @@ impl Config {
                 tracing::error!("steamdeck preset: {e}");
             }
         }
-        if let Some(path) = user_path() {
-            if let Ok(text) = std::fs::read_to_string(&path) {
+        if let Some(path) = user_path()
+            && let Ok(text) = std::fs::read_to_string(&path) {
                 for e in c.apply(&text) {
                     tracing::warn!("{}: {e}", path.display());
                 }
             }
-        }
         smithay::backend::drm::TEARING.store(c.tearing, std::sync::atomic::Ordering::Relaxed);
         // the font is process-wide state: a path that cannot be read leaves the built-in one in place
         if let Err(e) = crate::components::font::Font::select(&c.font) {

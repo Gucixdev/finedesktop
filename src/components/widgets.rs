@@ -170,19 +170,16 @@ fn read_gpu() -> Option<(u32, u32)> {
         .args(["2", "nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"])
         .stderr(Stdio::null())
         .output()
-    {
-        if let Some(r) = parse_nvidia(&String::from_utf8_lossy(&o.stdout)) {
+        && let Some(r) = parse_nvidia(&String::from_utf8_lossy(&o.stdout)) {
             return Some(r);
         }
-    }
     for e in std::fs::read_dir("/sys/class/drm").ok()?.flatten() {
         let d = e.path().join("device");
         let num = |f: &str| std::fs::read_to_string(d.join(f)).ok()?.trim().parse::<u64>().ok();
-        if let (Some(busy), Some(used), Some(total)) = (num("gpu_busy_percent"), num("mem_info_vram_used"), num("mem_info_vram_total")) {
-            if total > 0 {
+        if let (Some(busy), Some(used), Some(total)) = (num("gpu_busy_percent"), num("mem_info_vram_used"), num("mem_info_vram_total"))
+            && total > 0 {
                 return Some((busy.min(100) as u32, (used * 100 / total).min(100) as u32));
             }
-        }
     }
     None
 }

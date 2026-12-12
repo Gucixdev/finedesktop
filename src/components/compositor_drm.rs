@@ -109,7 +109,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
 
     let egl = unsafe { EGLDisplay::new(gbm.clone())? };
     let context = EGLContext::new(&egl)?;
-    let mut renderer = unsafe { GlesRenderer::new(context)? };
+    let renderer = unsafe { GlesRenderer::new(context)? };
     let render_formats = renderer.egl_context().dmabuf_render_formats().clone();
     let node = DrmNode::from_path(&path).ok();
 
@@ -220,11 +220,10 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
     // vblank: the frame went out, draw the next one
     let token = event_loop.handle().insert_source(drm_notifier, |event, _, state| match event {
         DrmEvent::VBlank(crtc) => {
-            if let Some(d) = state.drm.as_mut() {
-                if let Some(h) = d.heads.get_mut(&crtc) {
+            if let Some(d) = state.drm.as_mut()
+                && let Some(h) = d.heads.get_mut(&crtc) {
                     let _ = h.compositor.frame_submitted();
                 }
-            }
             render(state, crtc);
         }
         DrmEvent::Error(e) => tracing::error!("drm: {e}"),

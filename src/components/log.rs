@@ -36,11 +36,10 @@ pub struct Tee;
 impl Write for Tee {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         let _ = std::io::stderr().write_all(buf);
-        if let Some(f) = file() {
-            if let Ok(mut f) = f.lock() {
+        if let Some(f) = file()
+            && let Ok(mut f) = f.lock() {
                 let _ = f.write_all(buf);
             }
-        }
         if let Ok(mut r) = RING.lock() {
             for l in String::from_utf8_lossy(buf).lines() {
                 if r.len() == KEEP {

@@ -167,8 +167,8 @@ pub fn service(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
             None => tracing::info!("screenshot: {msg}"),
         }
     }
-    if let (Some(r), Ok((w, h, rgba))) = (state.capture.rec.as_mut(), &frame) {
-        if (*w, *h) == r.size {
+    if let (Some(r), Ok((w, h, rgba))) = (state.capture.rec.as_mut(), &frame)
+        && (*w, *h) == r.size {
             // catch up when the compositor was idle, at most a few frames, so the video keeps real time
             let now = Instant::now();
             let mut n = 0;
@@ -182,7 +182,6 @@ pub fn service(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
                 r.next = now + r.every;
             }
         }
-    }
 }
 
 /// The monitor as RGBA bytes, top row first.

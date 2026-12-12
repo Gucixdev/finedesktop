@@ -75,11 +75,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })?;
     }
     state.widgets.configure(&state.config);
-    if config::engine_path(&state.config).is_some_and(|p| p.is_file()) {
-        if let Err(e) = state.reload_engine() {
+    if config::engine_path(&state.config).is_some_and(|p| p.is_file())
+        && let Err(e) = state.reload_engine() {
             tracing::warn!("engine: {e}");
         }
-    }
     state.add_component(Box::new(components::crash::Crash));
     state.add_component(Box::new(components::barproc::Bar));
     state.add_component(Box::new(components::autostart::Autostart));
@@ -98,11 +97,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })?;
     }
     state.life_start();
-    if let [flag, command, ..] = args.as_slice() {
-        if flag == "-c" || flag == "--command" {
+    if let [flag, command, ..] = args.as_slice()
+        && (flag == "-c" || flag == "--command") {
             keys::spawn(command);
         }
-    }
 
     event_loop.run(None, &mut state, move |_| {})?;
     state.life_destroy();

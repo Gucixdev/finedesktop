@@ -92,7 +92,7 @@ pub fn parse_wpctl(text: &str, section: &str) -> Vec<(u32, String, bool)> {
     let mut v = Vec::new();
     let mut on = false;
     for line in text.lines() {
-        let t = line.trim_start_matches(|c: char| c == ' ' || c == '│' || c == '├' || c == '└' || c == '─');
+        let t = line.trim_start_matches([' ', '│', '├', '└', '─']);
         if t.starts_with(&format!("{section}:")) {
             on = true;
             continue;
@@ -108,12 +108,11 @@ pub fn parse_wpctl(text: &str, section: &str) -> Vec<(u32, String, bool)> {
         }
         let def = t.starts_with('*');
         let t = t.trim_start_matches(['*', ' ']);
-        if let Some((id, rest)) = t.split_once('.') {
-            if let Ok(id) = id.trim().parse::<u32>() {
+        if let Some((id, rest)) = t.split_once('.')
+            && let Ok(id) = id.trim().parse::<u32>() {
                 let name = rest.split(" [vol:").next().unwrap_or(rest).trim().to_string();
                 v.push((id, name, def));
             }
-        }
     }
     v
 }
@@ -146,11 +145,10 @@ pub fn parse_lspci(text: &str) -> Vec<(String, String, String)> {
             if let Some((slot, name)) = line.split_once(' ') {
                 v.push((slot.to_string(), name.trim().to_string(), "-".into()));
             }
-        } else if let Some(d) = line.trim().strip_prefix("Kernel driver in use:") {
-            if let Some(last) = v.last_mut() {
+        } else if let Some(d) = line.trim().strip_prefix("Kernel driver in use:")
+            && let Some(last) = v.last_mut() {
                 last.2 = d.trim().to_string();
             }
-        }
     }
     v
 }

@@ -320,11 +320,10 @@ impl Restore {
         self.seen_windows |= !sig.is_empty();
         self.last = sig;
         // an empty list never replaces a saved one until this run has had windows: a fresh start must not erase it
-        if self.seen_windows {
-            if let Err(e) = d.session_save("last") {
+        if self.seen_windows
+            && let Err(e) = d.session_save("last") {
                 tracing::warn!("session save: {e}");
             }
-        }
     }
 }
 

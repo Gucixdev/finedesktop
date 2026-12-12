@@ -54,11 +54,10 @@ impl Font {
                     }
                     b => {
                         let n = if b < 0x80 { 1 } else if b >> 5 == 0b110 { 2 } else if b >> 4 == 0b1110 { 3 } else { 4 };
-                        if !skip_seq {
-                            if let Some(c) = d.get(i..i + n).and_then(|s| std::str::from_utf8(s).ok()).and_then(|s| s.chars().next()) {
+                        if !skip_seq
+                            && let Some(c) = d.get(i..i + n).and_then(|s| std::str::from_utf8(s).ok()).and_then(|s| s.chars().next()) {
                                 map.entry(c).or_insert(idx);
                             }
-                        }
                         i += n;
                     }
                 }

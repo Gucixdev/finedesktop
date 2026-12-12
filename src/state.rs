@@ -894,11 +894,10 @@ impl Desktop {
             Action::Reload => {
                 self.load_config();
                 // an engine library that is there (and newer, or not loaded yet) is picked up too
-                if crate::config::engine_path(&self.config).is_some_and(|p| p.is_file()) {
-                    if let Err(e) = self.reload_engine() {
+                if crate::config::engine_path(&self.config).is_some_and(|p| p.is_file())
+                    && let Err(e) = self.reload_engine() {
                         tracing::warn!("engine: {e}");
                     }
-                }
             }
             Action::Menu(c) => return self.menu_cmd(&c),
             Action::Prefer(a) => return self.prefer(&a),

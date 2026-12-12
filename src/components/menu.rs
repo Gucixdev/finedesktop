@@ -1124,12 +1124,11 @@ impl Desktop {
         let in_pick = self.menu.as_ref().is_some_and(|m| m.level().id == Id::Pick);
         let r = self.menu_enter_row();
         if in_pick {
-            if let Some(m) = self.menu.as_mut() {
-                if m.level().id == Id::Pick && m.stack.len() > 1 && !r.starts_with("error") {
+            if let Some(m) = self.menu.as_mut()
+                && m.level().id == Id::Pick && m.stack.len() > 1 && !r.starts_with("error") {
                     m.stack.pop();
                     m.sel = 0;
                 }
-            }
             self.menu_refresh();
         }
         r
@@ -1171,13 +1170,12 @@ impl Desktop {
             menu.sel = 0;
             return "ok".into();
         }
-        if let Act::Slide { key, .. } = &entry.act {
-            if let Some((mic, false)) = crate::components::audio::parse_key(key) {
+        if let Act::Slide { key, .. } = &entry.act
+            && let Some((mic, false)) = crate::components::audio::parse_key(key) {
                 let r = self.audio_mute(mic, None);
                 self.menu_refresh();
                 return r;
             }
-        }
         if matches!(entry.act, Act::Toggle { .. } | Act::AutoToggle { .. }) {
             self.menu_control(0);
             return "ok".into();
@@ -1215,11 +1213,10 @@ impl Desktop {
             }
             Act::AddBind(text) => {
                 let r = self.bind_add(&text);
-                if r == "ok" {
-                    if let Some(m) = self.menu.as_mut() {
+                if r == "ok"
+                    && let Some(m) = self.menu.as_mut() {
                         m.query.clear();
                     }
-                }
                 self.menu_refresh();
                 return r;
             }

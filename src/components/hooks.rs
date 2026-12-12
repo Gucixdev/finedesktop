@@ -191,11 +191,10 @@ impl Desktop {
         let (mut calls, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.bus.subs).into_iter().partition(|s| matches!(s.sink, Sink::Call(_)));
         self.bus.subs = keep;
         for s in calls.iter_mut() {
-            if let Sink::Call(f) = &mut s.sink {
-                if bus::wants(&s.topics, ev.kind) {
+            if let Sink::Call(f) = &mut s.sink
+                && bus::wants(&s.topics, ev.kind) {
                     f(self, &ev);
                 }
-            }
         }
         self.bus.subs.append(&mut calls);
         if !ev.scripts || matches!(ev.kind, "update" | "fixupdate") {
@@ -248,8 +247,8 @@ impl Desktop {
 
     pub fn mode_names() -> Vec<String> {
         let mut v: Vec<String> = MODES.iter().map(|(n, _)| n.to_string()).collect();
-        if let Some(dir) = crate::config::config_dir() {
-            if let Ok(rd) = std::fs::read_dir(dir.join("mode")) {
+        if let Some(dir) = crate::config::config_dir()
+            && let Ok(rd) = std::fs::read_dir(dir.join("mode")) {
                 for e in rd.flatten() {
                     let n = e.file_name().to_string_lossy().to_string();
                     if !n.starts_with('.') && !v.contains(&n) {
@@ -257,7 +256,6 @@ impl Desktop {
                     }
                 }
             }
-        }
         v
     }
 
@@ -265,11 +263,10 @@ impl Desktop {
         if name.contains('/') || name.starts_with('.') {
             return None;
         }
-        if let Some(dir) = crate::config::config_dir() {
-            if let Ok(t) = std::fs::read_to_string(dir.join("mode").join(name)) {
+        if let Some(dir) = crate::config::config_dir()
+            && let Ok(t) = std::fs::read_to_string(dir.join("mode").join(name)) {
                 return Some(t);
             }
-        }
         MODES.iter().find(|(n, _)| *n == name).map(|(_, t)| t.to_string())
     }
 

@@ -89,11 +89,10 @@ impl Desktop {
                         }
                         let sym = handle.raw_latin_sym_or_raw_current_sym().map_or(0, |s| s.raw());
                         // the welcome widget reads plain keys when it is showing and no window has focus
-                        if !mods.logo && !mods.ctrl && !mods.alt && state.welcome_active() {
-                            if let Some(c) = crate::components::welcome::key_cmd(handle.modified_sym().raw(), mods.shift) {
+                        if !mods.logo && !mods.ctrl && !mods.alt && state.welcome_active()
+                            && let Some(c) = crate::components::welcome::key_cmd(handle.modified_sym().raw(), mods.shift) {
                                 return FilterResult::Intercept(crate::config::Action::Panel(c.into()));
                             }
-                        }
                         // XF86Switch_VT_1..12 (ctrl+alt+Fn)
                         if (0x1008FE01..=0x1008FE0C).contains(&sym) {
                             return FilterResult::Intercept(crate::config::Action::Vt((sym - 0x1008FE00) as u8));

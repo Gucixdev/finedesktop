@@ -67,11 +67,10 @@ pub fn parse_mode(m: &str) -> Option<(i32, i32, Option<i32>)> {
 /// Index into `modes` for the wanted mode: exact size and refresh, else the same size at the highest refresh, else None.
 pub fn pick_mode(modes: &[ModeInfo], want: (i32, i32, Option<i32>)) -> Option<usize> {
     let same: Vec<usize> = (0..modes.len()).filter(|&i| (modes[i].0, modes[i].1) == (want.0, want.1)).collect();
-    if let Some(hz) = want.2 {
-        if let Some(&i) = same.iter().find(|&&i| (modes[i].2 as f32 / 1000.0).round() as i32 == hz) {
+    if let Some(hz) = want.2
+        && let Some(&i) = same.iter().find(|&&i| (modes[i].2 as f32 / 1000.0).round() as i32 == hz) {
             return Some(i);
         }
-    }
     same.into_iter().max_by_key(|&i| modes[i].2)
 }
 

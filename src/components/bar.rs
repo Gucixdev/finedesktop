@@ -351,7 +351,7 @@ pub(super) fn paint(cv: &mut Canvas, (left, center, right): &Zones, w: i32, bh: 
     // the left zone is packed tighter than the others (half padding)
     let slot = |i: &Item, p: i32| item_w(i, cw, scale) + if i.bg.is_some() { 0 } else { p };
     let widths = |v: &[Item], p: i32| -> Vec<i32> { v.iter().map(|i| slot(i, p)).collect() };
-    let fit = barfit::fit(w, pad * 2, &widths(&left, pad), &widths(&center, pad * 2), &widths(&right, pad * 2));
+    let fit = barfit::fit(w, pad * 2, &widths(left, pad), &widths(center, pad * 2), &widths(right, pad * 2));
     // one item in a slot starting at x; text and picture are clipped at `clip` so a zone never paints into its neighbour
     let mut put = |i: &Item, x: i32, p: i32, clip: i32| {
         let sw = slot(i, p);
@@ -373,7 +373,7 @@ pub(super) fn paint(cv: &mut Canvas, (left, center, right): &Zones, w: i32, bh: 
         x += put(i, x, pad, fit.center_x);
     }
     let mut x = fit.center_x;
-    let cend = x + widths(&center, pad * 2).iter().sum::<i32>();
+    let cend = x + widths(center, pad * 2).iter().sum::<i32>();
     for i in center {
         x += put(i, x, pad * 2, cend.min(w));
     }
@@ -399,11 +399,10 @@ impl Desktop {
     }
 
     pub(super) fn cached(&mut self, key: String, w: i32, h: i32, hash: u64, draw: impl FnOnce(&mut Canvas)) -> MemoryRenderBuffer {
-        if let Some((hh, buf)) = self.bar_cache.get(&key) {
-            if *hh == hash {
+        if let Some((hh, buf)) = self.bar_cache.get(&key)
+            && *hh == hash {
                 return buf.clone();
             }
-        }
         let mut cv = Canvas::new(w, h, [0, 0, 0]);
         draw(&mut cv);
         let buf = MemoryRenderBuffer::from_slice(&cv.px, Fourcc::Argb8888, (cv.w, cv.h), 1, Transform::Normal, None);
@@ -504,8 +503,8 @@ pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
         }
     }
     // panels: key list and markdown widgets, on empty workspaces (or when forced with `welcome show`)
-    if state.panel_visible(mi) {
-        if let Some((x, y, w, h)) = state.panel_rect(mi) {
+    if state.panel_visible(mi)
+        && let Some((x, y, w, h)) = state.panel_rect(mi) {
             let key = format!("{name}:panels");
             let wl = &state.welcome;
             let hash = hash_of(&(&wl.docs, &wl.cur, wl.scroll, wl.sel, wl.back.len(), wl.fwd.len(), w, h, t.name.clone(), scale));
@@ -520,7 +519,6 @@ pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
                 out.push(e.into());
             }
         }
-    }
     // notifications: cards in the top right corner (under the bar), newest on top; they go after a few seconds or `ctl notify dismiss`
     if mi == state.focus_mon {
         let cards: Vec<(u32, String, String, bool)> = state

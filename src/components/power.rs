@@ -72,7 +72,7 @@ impl crate::flows::lifecycle::Component for Power {
     }
     fn tick(&mut self, d: &mut Desktop) {
         self.seconds += 1;
-        if self.seconds % 60 == 0 {
+        if self.seconds.is_multiple_of(60) {
             d.power_tick();
         }
     }

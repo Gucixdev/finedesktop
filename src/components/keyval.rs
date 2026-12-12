@@ -23,7 +23,7 @@ fn last_value(text: &str, key: &str) -> Option<String> {
             let (k, v) = l.split_once('=')?;
             (k.trim() == key).then(|| v.trim().to_string())
         })
-        .last()
+        .next_back()
 }
 
 impl Desktop {
@@ -41,11 +41,10 @@ impl Desktop {
             return format!("error: {e}");
         }
         self.config = c;
-        if key == "font" {
-            if let Err(e) = crate::components::font::Font::select(&self.config.font) {
+        if key == "font"
+            && let Err(e) = crate::components::font::Font::select(&self.config.font) {
                 return format!("error: {e}");
             }
-        }
         self.runtime_set.retain(|(k, _)| k != key);
         if save {
             if let Err(e) = crate::components::settings::settings_preferaps::persist(key, val) {

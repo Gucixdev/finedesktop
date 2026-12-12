@@ -124,11 +124,10 @@ fn decode(text: &str) -> (Config, View) {
             "dnd" => dnd = rest.parse().ok(),
             "mon" => {
                 let p: Vec<&str> = rest.splitn(5, ' ').collect();
-                if let [name, cur, n, occupied, layout] = p[..] {
-                    if let (Ok(cur), Ok(workspaces), Ok(occupied)) = (cur.parse(), n.parse(), occupied.parse()) {
+                if let [name, cur, n, occupied, layout] = p[..]
+                    && let (Ok(cur), Ok(workspaces), Ok(occupied)) = (cur.parse(), n.parse(), occupied.parse()) {
                         v.monitors.push((name.to_string(), Facts { cur, workspaces, occupied, layout: layout.to_string(), ..Facts::default() }));
                     }
-                }
             }
             _ => {}
         }
@@ -358,7 +357,7 @@ fn serve() -> std::io::Result<()> {
             if hash != shown.drawn {
                 let mut canvas = Canvas::new(w as i32, h as i32, c.theme.bar_bg);
                 bar::paint(&mut canvas, &zones, w as i32, h as i32, c.font_scale, &c.theme, c.bar);
-                let argb: Vec<u32> = canvas.px.chunks_exact(4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]])).collect();
+                let argb: Vec<u32> = canvas.px.as_chunks::<4>().0.iter().map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]])).collect();
                 shown.panel.draw(&mut shown.conn, &argb)?;
                 shown.drawn = hash;
             }

@@ -87,8 +87,8 @@ fn inline(s: &str, links: &mut Vec<String>) -> Vec<Span> {
     while let Some(i) = rest.find('[') {
         text.push_str(&rest[..i]);
         let tail = &rest[i..];
-        if let Some(j) = tail.find("](") {
-            if let Some(k) = tail[j..].find(')') {
+        if let Some(j) = tail.find("](")
+            && let Some(k) = tail[j..].find(')') {
                 if !text.is_empty() {
                     out.push(Span { text: clean(&std::mem::take(&mut text)), link: None });
                 }
@@ -97,7 +97,6 @@ fn inline(s: &str, links: &mut Vec<String>) -> Vec<Span> {
                 rest = &tail[j + k + 1..];
                 continue;
             }
-        }
         text.push('[');
         rest = &tail[1..];
     }
