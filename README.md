@@ -177,7 +177,7 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
   window's app id is known. Example: `rule = firefox ws=2 name=web`.
 - **power**: `fd-power` shows battery, charger and profile; `fd-power profile [power-saver|balanced|performance]`
   (needs `powerprofilesctl`). `low_battery = 15` posts one notification and an `on-user power` event (0 = off).
-  `idle_lock = 10` locks the screen after that many minutes without keyboard or pointer input, `idle_suspend = 30` suspends the machine (both 0 = never, the default; Settings > General). A long idle suspends without locking first only when `idle_lock` is 0; otherwise the screen is locked before it suspends. A video playing in a window is not counted as activity, and the compositor has no fullscreen or idle-inhibit protocol yet, so leave them off if you watch videos without touching the machine.
+  `idle_lock = 10` locks the screen after that many minutes without keyboard or pointer input, `idle_suspend = 30` suspends the machine (both 0 = never, the default; Settings > General). A long idle suspends without locking first only when `idle_lock` is 0; otherwise the screen is locked before it suspends. Clients that ask not to be idled (`zwp_idle_inhibit_v1`: mpv, Firefox and Chromium playing video) hold the timer off while they run.
 - **crash**: a panic writes `~/.local/state/finedesktop/crash-<time>.txt` (message, place, backtrace, last log lines);
   the next start posts a notification with the path. `fd-crash` lists reports (read ones get `.seen`, nothing is deleted).
 - **sound items**: `spk` and `mic` always show value and state: `spk 45% on`, `mic 80% off`, `mic --` when there is no

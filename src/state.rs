@@ -105,6 +105,9 @@ pub struct Desktop {
     /// the last keyboard or pointer input, and which idle actions have fired since (components/sessions.rs)
     pub last_input: std::time::Instant,
     pub idle_done: u8,
+    /// surfaces that asked not to be idled out (a video player, a browser playing video): zwp_idle_inhibit_v1
+    pub idle_inhibitors: Vec<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
+    pub idle_inhibit_state: smithay::wayland::idle_inhibit::IdleInhibitManagerState,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
@@ -151,6 +154,7 @@ impl Desktop {
         let compositor_state = CompositorState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         let xdg_decoration_state = smithay::wayland::shell::xdg::decoration::XdgDecorationState::new::<Self>(&dh);
+        let idle_inhibit_state = smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<Self>(&dh);
         let layer_shell_state = smithay::wayland::shell::wlr_layer::WlrLayerShellState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let popups = PopupManager::default();
@@ -236,6 +240,8 @@ impl Desktop {
             bar_dirty: true,
             last_input: std::time::Instant::now(),
             idle_done: 0,
+            idle_inhibitors: Vec::new(),
+            idle_inhibit_state,
             barsup: Default::default(),
             launchsup: Default::default(),
             login: None,

@@ -111,4 +111,14 @@ impl WaylandDndGrabHandler for Desktop {
 
 impl OutputHandler for Desktop {}
 
+impl smithay::wayland::idle_inhibit::IdleInhibitHandler for Desktop {
+    fn inhibit(&mut self, surface: smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
+        self.idle_inhibitors.push(surface);
+    }
+
+    fn uninhibit(&mut self, surface: smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
+        self.idle_inhibitors.retain(|s| *s != surface);
+    }
+}
+
 smithay::delegate_dispatch2!(Desktop);

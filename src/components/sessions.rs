@@ -60,6 +60,12 @@ impl Desktop {
         if self.login.is_some() {
             return; // already locked
         }
+        self.idle_inhibitors.retain(|s| smithay::reexports::wayland_server::Resource::is_alive(s));
+        if !self.idle_inhibitors.is_empty() {
+            self.last_input = std::time::Instant::now(); // a video is playing: the clock starts again
+            self.idle_done = 0;
+            return;
+        }
         let idle = self.last_input.elapsed().as_secs();
         if let Some((what, bit)) = idle_due(idle, self.config.idle_lock, self.config.idle_suspend, self.idle_done) {
             let locked = self.idle_done & 1 != 0;
