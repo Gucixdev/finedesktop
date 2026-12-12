@@ -424,4 +424,18 @@ mod tests {
         assert_eq!(idle_poll(144), Duration::from_millis(16));
         assert_eq!(idle_poll(30), Duration::from_micros(33_333));
     }
+
+    /// With `FD_ORACLE_PACE=file` (lean4/run): `cap since -> wait idle` in µs, the lines `oracle pace` of the Lean model prints.
+    #[test]
+    fn oracle_pace() {
+        let Some(path) = std::env::var_os("FD_ORACLE_PACE") else { return };
+        let mut out = String::new();
+        for cap in [-5, 0, 1, 2, 24, 30, 59, 60, 62, 63, 75, 120, 144, 240, 999, 1_000_000, 1_000_001, 5_000_000] {
+            for since in [0u64, 1, 999, 4166, 8333, 10_000, 16_000, 16_666, 16_667, 33_333, 33_334, 500_000, 999_999, 1_000_000, 2_000_000] {
+                let wait = pace_wait(cap, Duration::from_micros(since)).as_micros();
+                out += &format!("{cap} {since} -> {wait} {}\n", idle_poll(cap).as_micros());
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
 }

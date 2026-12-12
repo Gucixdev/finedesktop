@@ -12,8 +12,15 @@ def columns (out : IO.FS.Stream) : IO Unit := do
       let hs := (List.range n).map fun i => cut h n (i + 1) - cut h n i
       out.putStr s!"{h} {n} {" ".intercalate (hs.map toString)}\n"
 
+/-- The lines of the Rust test `oracle_pace` in compositor_drm.rs: `cap since -> wait idle`, all in µs. -/
+def pace (out : IO.FS.Stream) : IO Unit := do
+  for cap in [-5, 0, 1, 2, 24, 30, 59, 60, 62, 63, 75, 120, 144, 240, 999, 1000000, 1000001, 5000000] do
+    for since in [0, 1, 999, 4166, 8333, 10000, 16000, 16666, 16667, 33333, 33334, 500000, 999999, 1000000, 2000000] do
+      out.putStr s!"{cap} {since} -> {paceWait cap since} {idlePoll cap}\n"
+
 def main (args : List String) : IO Unit := do
   let out ← IO.getStdout
+  if args == ["pace"] then return (← pace out)
   if args == ["columns"] then return (← columns out)
   for h in hs do
     for top in tops do

@@ -12,3 +12,16 @@ open Finedesktop
 #print axioms cut_mono
 #print axioms cut_near
 #print axioms cut_optimal
+#print axioms pace_off
+#print axioms pace_late
+#print axioms pace_exact
+#print axioms pace_le_period
+#print axioms pace_anti
+#print axioms period_mono
+#print axioms rate
+#print axioms idle_floor
+#print axioms idle_pos
+#print axioms idle_period
+#print axioms idle_off
+#print axioms idle_fast
+#print axioms pace_pos
