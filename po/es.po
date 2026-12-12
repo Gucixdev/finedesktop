@@ -627,3 +627,59 @@ msgstr "¡error!"
 msgid "caps lock"
 msgstr "bloq mayús"
 
+msgid "Switching and keys"
+msgstr "Cambio y teclas"
+
+msgid "none"
+msgstr "ninguno"
+
+msgid "Alt+Shift switches layout"
+msgstr "Alt+Shift cambia la distribución"
+
+msgid "Win+Space switches layout"
+msgstr "Win+Espacio cambia la distribución"
+
+msgid "Caps Lock switches layout"
+msgstr "Bloq Mayús cambia la distribución"
+
+msgid "Caps Lock as Escape"
+msgstr "Bloq Mayús como Escape"
+
+msgid "Caps Lock as Ctrl"
+msgstr "Bloq Mayús como Ctrl"
+
+msgid "Speed (characters per second)"
+msgstr "Velocidad (caracteres por segundo)"
+
+msgid "Delay (ms)"
+msgstr "Retardo (ms)"
+
+msgid "Pointer speed"
+msgstr "Velocidad del puntero"
+
+msgid "Polish"
+msgstr "polaco"
+
+msgid "English (US)"
+msgstr "inglés (EE. UU.)"
+
+msgid "English (GB)"
+msgstr "inglés (Reino Unido)"
+
+msgid "German"
+msgstr "alemán"
+
+msgid "Polish + US"
+msgstr "polaco + EE. UU."
+
+msgid "Devices: pairing, connections, sending files"
+msgstr "Dispositivos: emparejar, conexiones, enviar archivos"
+
+msgid "Adapter: visibility, name, visibility time"
+msgstr "Adaptador: visibilidad, nombre, tiempo de visibilidad"
+
+msgid "Services: file transfer, network, audio"
+msgstr "Servicios: transferencia de archivos, red, audio"
+
+msgid "Wizard for pairing a new device"
+msgstr "Asistente para emparejar un dispositivo nuevo"

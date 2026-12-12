@@ -158,7 +158,7 @@ impl Theme {
 
     /// The theme as a theme file: every colour, so `Theme::parse(name, &t.to_text())` gives the same theme back.
     pub fn to_text(&self) -> String {
-        let mut s = String::from("# made in Ustawienia > Motyw > Utworz motyw\n");
+        let mut s = String::from("# made in Settings > Look > Theme > Create theme\n");
         for (k, _) in COLOR_KEYS {
             s += &format!("{k} = {}\n", hex(self.color(k).unwrap_or(self.fg)));
         }

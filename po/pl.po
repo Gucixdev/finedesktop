@@ -627,3 +627,59 @@ msgstr "błąd!"
 msgid "caps lock"
 msgstr "caps lock"
 
+msgid "Switching and keys"
+msgstr "Przełączanie i klawisze"
+
+msgid "none"
+msgstr "żadne"
+
+msgid "Alt+Shift switches layout"
+msgstr "Alt+Shift przełącza układ"
+
+msgid "Win+Space switches layout"
+msgstr "Win+Spacja przełącza układ"
+
+msgid "Caps Lock switches layout"
+msgstr "Caps Lock przełącza układ"
+
+msgid "Caps Lock as Escape"
+msgstr "Caps Lock jako Escape"
+
+msgid "Caps Lock as Ctrl"
+msgstr "Caps Lock jako Ctrl"
+
+msgid "Speed (characters per second)"
+msgstr "Szybkość (znaki na sekundę)"
+
+msgid "Delay (ms)"
+msgstr "Opóźnienie (ms)"
+
+msgid "Pointer speed"
+msgstr "Szybkość wskaźnika"
+
+msgid "Polish"
+msgstr "polski"
+
+msgid "English (US)"
+msgstr "angielski (US)"
+
+msgid "English (GB)"
+msgstr "angielski (GB)"
+
+msgid "German"
+msgstr "niemiecki"
+
+msgid "Polish + US"
+msgstr "polski + US"
+
+msgid "Devices: pairing, connections, sending files"
+msgstr "Urządzenia: parowanie, połączenia, wysyłanie plików"
+
+msgid "Adapter: visibility, name, visibility time"
+msgstr "Adapter: widoczność, nazwa, czas widoczności"
+
+msgid "Services: file transfer, network, audio"
+msgstr "Usługi: transfer plików, sieć, audio"
+
+msgid "Wizard for pairing a new device"
+msgstr "Kreator parowania nowego urządzenia"

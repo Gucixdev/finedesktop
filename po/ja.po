@@ -627,3 +627,59 @@ msgstr "エラー!"
 msgid "caps lock"
 msgstr "Caps Lock"
 
+msgid "Switching and keys"
+msgstr "切り替えとキー"
+
+msgid "none"
+msgstr "なし"
+
+msgid "Alt+Shift switches layout"
+msgstr "Alt+Shiftでレイアウト切り替え"
+
+msgid "Win+Space switches layout"
+msgstr "Win+Spaceでレイアウト切り替え"
+
+msgid "Caps Lock switches layout"
+msgstr "Caps Lockでレイアウト切り替え"
+
+msgid "Caps Lock as Escape"
+msgstr "Caps LockをEscapeに"
+
+msgid "Caps Lock as Ctrl"
+msgstr "Caps LockをCtrlに"
+
+msgid "Speed (characters per second)"
+msgstr "速度（毎秒の文字数）"
+
+msgid "Delay (ms)"
+msgstr "遅延（ms）"
+
+msgid "Pointer speed"
+msgstr "ポインター速度"
+
+msgid "Polish"
+msgstr "ポーランド語"
+
+msgid "English (US)"
+msgstr "英語（US）"
+
+msgid "English (GB)"
+msgstr "英語（GB）"
+
+msgid "German"
+msgstr "ドイツ語"
+
+msgid "Polish + US"
+msgstr "ポーランド語 + US"
+
+msgid "Devices: pairing, connections, sending files"
+msgstr "デバイス：ペアリング、接続、ファイル送信"
+
+msgid "Adapter: visibility, name, visibility time"
+msgstr "アダプター：可視性、名前、可視時間"
+
+msgid "Services: file transfer, network, audio"
+msgstr "サービス：ファイル転送、ネットワーク、オーディオ"
+
+msgid "Wizard for pairing a new device"
+msgstr "新しいデバイスのペアリングウィザード"

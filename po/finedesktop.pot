@@ -627,3 +627,59 @@ msgstr ""
 msgid "caps lock"
 msgstr ""
 
+msgid "Switching and keys"
+msgstr ""
+
+msgid "none"
+msgstr ""
+
+msgid "Alt+Shift switches layout"
+msgstr ""
+
+msgid "Win+Space switches layout"
+msgstr ""
+
+msgid "Caps Lock switches layout"
+msgstr ""
+
+msgid "Caps Lock as Escape"
+msgstr ""
+
+msgid "Caps Lock as Ctrl"
+msgstr ""
+
+msgid "Speed (characters per second)"
+msgstr ""
+
+msgid "Delay (ms)"
+msgstr ""
+
+msgid "Pointer speed"
+msgstr ""
+
+msgid "Polish"
+msgstr ""
+
+msgid "English (US)"
+msgstr ""
+
+msgid "English (GB)"
+msgstr ""
+
+msgid "German"
+msgstr ""
+
+msgid "Polish + US"
+msgstr ""
+
+msgid "Devices: pairing, connections, sending files"
+msgstr ""
+
+msgid "Adapter: visibility, name, visibility time"
+msgstr ""
+
+msgid "Services: file transfer, network, audio"
+msgstr ""
+
+msgid "Wizard for pairing a new device"
+msgstr ""

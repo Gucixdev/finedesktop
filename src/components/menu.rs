@@ -1570,10 +1570,10 @@ fn cleaner_entries() -> Vec<Entry> {
 
 fn bluetooth_entries() -> Vec<Entry> {
     const PANELS: [(&str, &str); 4] = [
-        ("blueman-manager", "Urzadzenia: parowanie, polaczenia, wysylanie plikow"),
-        ("blueman-adapters", "Adapter: widocznosc, nazwa, czas widocznosci"),
-        ("blueman-services", "Uslugi: transfer plikow, siec, audio"),
-        ("blueman-assistant", "Kreator parowania nowego urzadzenia"),
+        ("blueman-manager", "Devices: pairing, connections, sending files"),
+        ("blueman-adapters", "Adapter: visibility, name, visibility time"),
+        ("blueman-services", "Services: file transfer, network, audio"),
+        ("blueman-assistant", "Wizard for pairing a new device"),
     ];
     let have = |c: &str| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(c).is_file()));
     let mut v = Vec::new();

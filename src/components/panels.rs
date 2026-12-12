@@ -7,8 +7,8 @@ use super::outputs::{self, OutputCfg};
 use super::theme::{self, Rgb, Theme};
 use crate::Desktop;
 
-/// The theme being made in Ustawienia > Motyw > Utworz motyw. The panel and the bar show it live; nothing is written until
-/// "Zapisz", and closing the menu throws it away.
+/// The theme being made in Settings > Look > Theme > Create theme. The panel and the bar show it live; nothing is written until
+/// "Save as", and closing the menu throws it away.
 #[derive(Debug, Clone)]
 pub struct Draft {
     pub theme: Theme,
@@ -253,23 +253,23 @@ impl Desktop {
         ]
     }
 
-    /// Klawiatura i mysz.
+    /// Keyboard and mouse.
     pub fn input_entries(&self) -> Vec<Entry> {
         let c = &self.config;
         let slide = |label: &str, key: &'static str, min: f32, max: f32, step: f32, val: f32| e(label, Act::Slide { key, min, max, step, val });
         let mut v = vec![head("keyboard")];
-        v.push(dropdown("Layout", "kb_layout", &[("polski", "pl"), ("angielski (US)", "us"), ("angielski (GB)", "gb"), ("niemiecki", "de"), ("polski + US", "pl,us")], &c.kb_layout));
+        v.push(dropdown("Layout", "kb_layout", &[("Polish", "pl"), ("English (US)", "us"), ("English (GB)", "gb"), ("German", "de"), ("Polish + US", "pl,us")], &c.kb_layout));
         v.push(dropdown(
-            "Przelaczanie i klawisze",
+            "Switching and keys",
             "kb_options",
-            &[("zadne", ""), ("Alt+Shift przelacza uklad", "grp:alt_shift_toggle"), ("Win+Spacja przelacza uklad", "grp:win_space_toggle"), ("Caps Lock przelacza uklad", "grp:caps_toggle"), ("Caps Lock jako Escape", "caps:escape"), ("Caps Lock jako Ctrl", "ctrl:nocaps")],
+            &[("none", ""), ("Alt+Shift switches layout", "grp:alt_shift_toggle"), ("Win+Space switches layout", "grp:win_space_toggle"), ("Caps Lock switches layout", "grp:caps_toggle"), ("Caps Lock as Escape", "caps:escape"), ("Caps Lock as Ctrl", "ctrl:nocaps")],
             &c.kb_options,
         ));
         v.push(head("key repeat"));
-        v.push(slide("Szybkosc (znaki na sekunde)", "kb_repeat_rate", 5.0, 60.0, 5.0, c.kb_repeat_rate as f32));
-        v.push(slide("Opoznienie (ms)", "kb_repeat_delay", 100.0, 800.0, 50.0, c.kb_repeat_delay as f32));
+        v.push(slide("Speed (characters per second)", "kb_repeat_rate", 5.0, 60.0, 5.0, c.kb_repeat_rate as f32));
+        v.push(slide("Delay (ms)", "kb_repeat_delay", 100.0, 800.0, 50.0, c.kb_repeat_delay as f32));
         v.push(head("mouse and touchpad (new settings apply at once to connected devices)"));
-        v.push(slide("Szybkosc wskaznika", "pointer_speed", -1.0, 1.0, 0.1, c.pointer_speed));
+        v.push(slide("Pointer speed", "pointer_speed", -1.0, 1.0, 0.1, c.pointer_speed));
         v.push(e("Natural scrolling", Act::Toggle { key: "natural_scroll", on: c.natural_scroll }));
         v.push(e("Tap to click (touchpad)", Act::Toggle { key: "tap_to_click", on: c.tap_to_click }));
         v.push(e("Focus follows mouse", Act::Toggle { key: "focus_follows_mouse", on: c.focus_follows_mouse }));
