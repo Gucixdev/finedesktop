@@ -1,0 +1,12 @@
+name = "finedesktop"
+defaultTargets = ["Finedesktop", "oracle"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "Finedesktop"
+
+[[lean_exe]]
+name = "oracle"
+root = "Oracle"

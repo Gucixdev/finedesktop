@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# run - check the Lean model of the desktop icon grid (src/components/deskproc.rs: cell_at, item_at) and hold the Rust to it.
+#   lean4/run   builds the proofs (lake, core Lean only, no Mathlib), audits their axioms (only propext, Classical.choice
+#               and Quot.sound are allowed; no sorry), scans the sources for sorry/native_decide, then has the Rust test
+#               `oracle_grid` and the Lean oracle print the same grid (12 heights x 4 tops x (41 cells + 4 x 575 clicks))
+#               and diffs them line by line.
+# Needs elan with leanprover/lean4:v4.36.0 (lake), cargo and bash. Exit 0 when every step passed.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+export PATH="$HOME/.elan/bin:$PATH"
+tmp=$(mktemp -d)
+
+lake build Finedesktop oracle
+
+lake env lean Audit.lean | tee "$tmp/axioms"
+if grep -q sorryAx "$tmp/axioms" || grep -vE "^'.*' (does not depend on any axioms|depends on axioms: \[(propext|Classical.choice|Quot.sound)(, (propext|Classical.choice|Quot.sound))*\])$" "$tmp/axioms" | grep -q .; then
+	echo "axiom audit failed" >&2
+	exit 1
+fi
+if grep -nE '\b(sorry|admit|native_decide|bv_decide|axiom)\b' Finedesktop/*.lean Finedesktop.lean; then
+	echo "source scan failed: sorry/admit/native_decide/bv_decide/axiom in the proofs" >&2
+	exit 1
+fi
+n_thm=$(cat Finedesktop/*.lean | grep -c '^theorem')
+[ "$(grep -c "^'" "$tmp/axioms")" -eq "$n_thm" ] || { echo "audit lists $(grep -c "^'" "$tmp/axioms") theorems, source has $n_thm" >&2; exit 1; }
+
+(cd .. && FD_ORACLE="$tmp/rust" cargo test --release -q oracle_grid >/dev/null)
+.lake/build/bin/oracle > "$tmp/lean"
+n=$(wc -l < "$tmp/lean")
+if cmp -s "$tmp/rust" "$tmp/lean"; then
+	echo "oracle: $n cases, Rust and Lean agree; $n_thm theorems, axioms audited"
+else
+	echo "oracle: MISMATCH, first differences (< Rust, > Lean):" >&2
+	diff "$tmp/rust" "$tmp/lean" | head -20 >&2
+	exit 1
+fi

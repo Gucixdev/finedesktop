@@ -434,4 +434,30 @@ mod tests {
         assert!(matches!(&v[1].act, Some(Act::Run { cmd, terminal: false }) if cmd == "alpha"));
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    /// With `FD_ORACLE=file`, writes the grid the Lean model answers too (`lean4/run` compares the two); otherwise a no-op.
+    #[test]
+    fn oracle_grid() {
+        use std::fmt::Write;
+        let Ok(path) = std::env::var("FD_ORACLE") else { return };
+        let mut out = String::new();
+        for h in [-5, 0, 10, 50, 100, 101, 111, 112, 199, 200, 600, 1080] {
+            for top in [0, 24, 40, 100] {
+                for n in 0..41 {
+                    let (x, y) = cell_at(n, h, top);
+                    writeln!(out, "cell {h} {top} {n} -> {x} {y}").unwrap();
+                }
+                for count in [0, 1, 5, 13] {
+                    for xi in 0..25 {
+                        for yi in 0..23 {
+                            let (x, y) = (xi * 13, yi * 31);
+                            let r = item_at(count, h, top, x, y).map_or("-".to_string(), |n| n.to_string());
+                            writeln!(out, "hit {h} {top} {count} {x} {y} -> {r}").unwrap();
+                        }
+                    }
+                }
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
 }
