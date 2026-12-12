@@ -490,16 +490,16 @@ pub fn layout(w: &Welcome, width: i32, height: i32, scale: i32) -> Vec<Draw> {
                 _ => (r.base, None, false),
             };
             d(x, y, text, role, hit, ul);
-            x += text.chars().count() as i32 * cw;
+            x += Canvas::text_width(text, scale);
         }
     }
     out
 }
 
 pub fn render(w: &Welcome, cv: &mut Canvas, th: &Theme, scale: i32) {
-    let (cw, ch) = { let f = crate::components::font::Font::current(); (f.w * scale, f.h * scale) };
+    let ch = crate::components::font::Font::current().h * scale;
     for d in layout(w, cv.w, cv.h, scale) {
-        let n = d.text.chars().count() as i32;
+        let wpx = Canvas::text_width(&d.text, scale);
         let fg = match d.role {
             Role::Fg => th.fg,
             Role::Accent => th.accent,
@@ -508,21 +508,21 @@ pub fn render(w: &Welcome, cv: &mut Canvas, th: &Theme, scale: i32) {
             Role::Sel => th.sel_fg,
         };
         if d.role == Role::Sel {
-            cv.rect(d.x, d.y, n * cw, ch, th.sel_bg);
+            cv.rect(d.x, d.y, wpx, ch, th.sel_bg);
         }
         cv.text(d.x, d.y, &d.text, fg, scale, cv.w);
         if d.underline {
-            cv.rect(d.x, d.y + ch - scale.max(1), n * cw, scale.max(1), fg);
+            cv.rect(d.x, d.y + ch - scale.max(1), wpx, scale.max(1), fg);
         }
     }
 }
 
 /// What is under the pixel (x, y) of a `width` x `height` widget.
 pub fn hit_at(w: &Welcome, width: i32, height: i32, scale: i32, x: i32, y: i32) -> Option<Hit> {
-    let (cw, ch) = { let f = crate::components::font::Font::current(); (f.w * scale, f.h * scale) };
+    let ch = crate::components::font::Font::current().h * scale;
     layout(w, width, height, scale).into_iter().find_map(|d| {
-        let n = d.text.chars().count() as i32;
-        (d.hit.is_some() && x >= d.x && x < d.x + n * cw && y >= d.y && y < d.y + ch).then_some(d.hit).flatten()
+        let wpx = Canvas::text_width(&d.text, scale);
+        (d.hit.is_some() && x >= d.x && x < d.x + wpx && y >= d.y && y < d.y + ch).then_some(d.hit).flatten()
     })
 }
 

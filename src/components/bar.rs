@@ -76,7 +76,7 @@ fn gfx_w(g: &Gfx, cw: i32, scale: i32) -> i32 {
 
 /// Text plus gap plus picture.
 fn item_w(i: &Item, cw: i32, scale: i32) -> i32 {
-    let text = i.text.chars().count() as i32 * cw;
+    let text = Canvas::text_width(&i.text, scale);
     let g = gfx_w(&i.gfx, cw, scale);
     if g == 0 { text } else { text + if text > 0 { cw / 2 } else { 0 } + g }
 }
@@ -346,7 +346,7 @@ pub(super) fn paint(cv: &mut Canvas, (left, center, right): &Zones, w: i32, bh: 
         let tx = x + if i.bg.is_some() { 0 } else { p / 2 };
         cv.text(tx, ty, &i.text, if i.gfx == Gfx::None { i.fg } else { t.dim }, scale, clip);
         if i.gfx != Gfx::None {
-            let gx = tx + i.text.chars().count() as i32 * cw + if i.text.is_empty() { 0 } else { cw / 2 };
+            let gx = tx + Canvas::text_width(&i.text, scale) + if i.text.is_empty() { 0 } else { cw / 2 };
             if gx + gfx_w(&i.gfx, cw, scale) <= clip {
                 draw_gfx(cv, i, gx, bh, cw, scale, t);
             }
