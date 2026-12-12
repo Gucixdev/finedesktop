@@ -20,9 +20,6 @@ pub enum Lang {
     Ja,
 }
 
-/// The values of `language =` and what the menu shows for each (the name in its own language).
-pub const LANGS: [(&str, &str); 4] = [("pl", "Polski"), ("en", "English"), ("es", "Español"), ("ja", "日本語")];
-
 static CUR: AtomicU8 = AtomicU8::new(0);
 
 fn code_of(l: Lang) -> u8 {
