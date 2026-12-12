@@ -123,6 +123,12 @@ A theme is a separate setting from a mode: a theme is how it looks, a mode is ho
   connector reports adaptive sync, else it is logged and ignored. Neither is verified on real hardware yet. Both, and tearing, are in
   Ustawienia > Ekrany > zaawansowane.
 
+## Language
+
+`language = auto|pl|en|es|ja` (Ustawienia > Ogolne > Jezyk, hot). `auto` follows the locale (`LC_ALL`, `LC_MESSAGES`, `LANG`) and falls back to English; the launcher and the bar read the same key. The menus are written in Polish, and that text is the key of a catalog per language, `src/i18n/{en,es,ja}.tsv` (`KEY<TAB>TEXT`, a `{}` is a part that changes, such as a screen name). Text the catalog does not know (app names, file names, log lines) is shown as it is; add a line to a catalog to translate more, `cargo test` checks that the placeholders match and that es and ja cover the same keys. Not translated yet: the console login (`qlogin`) and messages that `ctl` prints.
+
+Japanese needs glyphs the built-in Terminus lacks: `src/.finedesktop/fonts/ja16.hex` has the 16x16 kana, punctuation and the kanji of the catalog, cut from [GNU Unifont](https://unifoundry.com/unifont/) (JP build, GPL-2.0-or-later with the font embedding exception, or SIL OFL 1.1) by `contrib/make-ja16.py`. They are drawn 16 pixels wide next to the font in use. A text with such glyphs is laid out by pixels where the code measures the text (menus, launcher); the bar items still count one cell a character, so a long Japanese widget text can overlap its neighbour.
+
 ## Menu and logs
 
 `Mod+Shift+W` opens the menu: Aplikacje (ONE list with sections Flatpak / Natywne / Gry), Schowek, Skrypty

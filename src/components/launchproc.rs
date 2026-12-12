@@ -139,10 +139,10 @@ impl Model {
         for (i, it) in self.all().enumerate() {
             if matches!(it.act, Act::Head) {
                 group += 1;
-                heads.push(it.label.clone());
+                heads.push(crate::i18n::tr(&it.label));
                 continue;
             }
-            let l = it.label.to_lowercase();
+            let l = crate::i18n::searchable(&it.label);
             if words.iter().all(|w| l.contains(w)) {
                 found.push((group, !words.first().is_some_and(|f| l.starts_with(f)), i));
             }
@@ -250,7 +250,7 @@ fn paint(model: &mut Model, c: &super::super::config::Config, w: i32, h: i32) ->
                     px.blit(x, y + 2, &img);
                     x += line;
                 }
-                px.text(x, y + 4, &all[*i].label, fg, scale, w - 10);
+                px.text(x, y + 4, &crate::i18n::tr(&all[*i].label), fg, scale, w - 10);
             }
         }
     }

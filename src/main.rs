@@ -6,6 +6,7 @@ mod handlers;
 mod grabs;
 mod input;
 mod config;
+mod i18n;
 mod ipc;
 mod keys;
 mod components;

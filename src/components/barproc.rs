@@ -63,6 +63,7 @@ fn encode(c: &Config, v: &View) -> String {
         format!("bar = {pos}"),
         format!("font = {}", c.font),
         format!("font_scale = {}", c.font_scale),
+        format!("language = {}", c.language),
         // the launcher program starts terminal applications with it
         format!("terminal = {}", c.terminal),
         format!("bar_left = {}", c.bar_left.join(" ")),

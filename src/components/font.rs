@@ -12,6 +12,11 @@ use super::theme::Rgb;
 
 const PSF: &[u8] = include_bytes!("../.finedesktop/fonts/terminus16.psf");
 
+/// 16x16 glyphs (CJK, kana) for what the font itself lacks: `CODEPOINT:64 hex digits` per line, cut from GNU Unifont by contrib/make-ja16.py
+const WIDE: &str = include_str!("../.finedesktop/fonts/ja16.hex");
+/// the width in pixels of such a glyph, whatever the cell of the font
+pub const WIDE_W: i32 = 16;
+
 static CURRENT: RwLock<Option<&'static Font>> = RwLock::new(None);
 
 pub struct Font {
@@ -155,6 +160,33 @@ impl Font {
         F.get_or_init(|| Font::parse(PSF).expect("built-in font"))
     }
 
+    /// The 16x16 bitmap of `c` when this font has no glyph for it but the wide table has (Japanese).
+    fn wide(&self, c: char) -> Option<&'static [u8; 32]> {
+        if (c as u32) < 0x2E80 || self.map.contains_key(&c) {
+            return None;
+        }
+        static T: OnceLock<HashMap<char, [u8; 32]>> = OnceLock::new();
+        T.get_or_init(|| {
+            WIDE.lines()
+                .filter_map(|l| {
+                    let (cp, hex) = l.split_once(':')?;
+                    let ch = char::from_u32(u32::from_str_radix(cp, 16).ok()?)?;
+                    let mut b = [0u8; 32];
+                    for (i, o) in b.iter_mut().enumerate() {
+                        *o = u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()?;
+                    }
+                    Some((ch, b))
+                })
+                .collect()
+        })
+        .get(&c)
+    }
+
+    /// Pixels `c` advances the pen at scale 1.
+    pub fn advance(&self, c: char) -> i32 {
+        if self.wide(c).is_some() { WIDE_W } else { self.w }
+    }
+
     fn glyph(&self, c: char) -> &[u8] {
         let i = self.map.get(&c).or_else(|| self.map.get(&'?')).copied().unwrap_or(0);
         &self.glyphs[i * self.charsize..(i + 1) * self.charsize]
@@ -210,7 +242,8 @@ impl Canvas {
 
     /// Width of `s` in pixels at integer `scale`.
     pub fn text_width(s: &str, scale: i32) -> i32 {
-        s.chars().count() as i32 * Font::current().w * scale
+        let f = Font::current();
+        s.chars().map(|c| f.advance(c)).sum::<i32>() * scale
     }
 
     /// Draw `s` with its top-left at (x, y); returns the x after the last glyph. Clipped at `max_x`.
@@ -218,8 +251,20 @@ impl Canvas {
         let f = Font::current();
         let mut cx = x;
         for ch in s.chars() {
-            if cx + f.w * scale > max_x.min(self.w) {
+            if cx + f.advance(ch) * scale > max_x.min(self.w) {
                 break;
+            }
+            if let Some(g) = f.wide(ch) {
+                let top = y + (f.h - WIDE_W) * scale / 2; // a 16-pixel glyph centred on the line of this font
+                for row in 0..WIDE_W {
+                    for col in 0..WIDE_W {
+                        if g[(row * 2 + col / 8) as usize] & (0x80 >> (col % 8)) != 0 {
+                            self.rect(cx + col * scale, top + row * scale, scale, scale, fg);
+                        }
+                    }
+                }
+                cx += WIDE_W * scale;
+                continue;
             }
             let g = f.glyph(ch);
             for row in 0..f.h {
@@ -239,6 +284,26 @@ impl Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn japanese_comes_from_the_wide_table_and_latin_from_the_font() {
+        let f = Font::builtin();
+        assert_eq!(f.advance('a'), 8);
+        assert_eq!(f.advance('日'), WIDE_W);
+        assert_eq!(f.advance('あ'), WIDE_W);
+        assert_eq!(Canvas::text_width("a日", 1), 8 + 16);
+        let mut c = Canvas::new(40, 16, [0, 0, 0]);
+        c.text(0, 0, "日", [255, 255, 255], 1, 40);
+        assert!(c.px.chunks(4).any(|p| p[0] == 255), "the glyph is drawn");
+    }
+
+    #[test]
+    fn every_character_of_the_japanese_catalog_can_be_drawn() {
+        let f = Font::builtin();
+        for c in include_str!("../i18n/ja.tsv").chars().filter(|c| !c.is_ascii() && *c != '\t' && *c != '\n') {
+            assert!(f.map.contains_key(&c) || f.wide(c).is_some(), "no glyph for {c} U+{:04X}", c as u32);
+        }
+    }
 
     #[test]
     fn font_loads_with_polish_letters() {

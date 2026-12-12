@@ -1,0 +1,186 @@
+# finedesktop interface text, en: KEY<TAB>TEXT. The key is the source text of the menus; {} is a part that changes.
+Menu	Menu
+Aplikacje	Apps
+Wszystkie	All
+Uruchom	Run
+Gry	Games
+Skrypty	Scripts
+Schowek	Clipboard
+Kalkulator	Calculator
+Ustawienia	Settings
+Zasilanie	Power
+Ogolne	General
+Powiadomienia	Notifications
+Kosz	Trash
+Config i silniki	Config and engines
+Preferowane aplikacje	Preferred apps
+Motyw	Theme
+Tryb	Mode
+Uklad	Layout
+Uklad okien	Window layout
+Czcionki	Fonts
+Pasek	Bar
+Dzwiek	Sound
+Skroty	Shortcuts
+Autostart	Autostart
+Klawiatura i mysz	Keyboard and mouse
+Ekrany	Screens
+Tapeta	Wallpaper
+Urzadzenia	Devices
+Urzadzenia: glosniki, mikrofony, kamery, jasnosc	Devices: speakers, microphones, cameras, brightness
+Sterowniki	Drivers
+Aktualizacje	Updates
+Czyszczenie	Cleanup
+Czyszczenie dysku	Disk cleanup
+Utworz motyw	Create theme
+Kolor	Colour
+Importuj motyw	Import theme
+Wyglad	Look
+Wejscie	Input
+Sprzet	Hardware
+System	System
+Szukaj	Search
+Wybierz	Choose
+otworz: {}	open: {}
+Polecenia	Commands
+wpisz wyrazenie, Enter kopiuje wynik	type an expression, Enter copies the result
+Przeladuj config	Reload config
+Przeladuj silniki	Reload engines
+Edytuj config	Edit config
+co otwiera dany format plikow	what opens each file type
+jasny / ciemny	light / dark
+Przelacz jasny / ciemny	Toggle light / dark
+wlasne	custom
+Utworz motyw (kolory z paletą)	Create theme (colours from a palette)
+Importuj motyw z pliku	Import theme from a file
+spacja przelacza, strzalki lewo/prawo ruszaja suwak	space toggles, left/right arrows move the slider
+Fokus za myszka	Focus follows mouse
+Mysz za fokusem	Mouse follows focus
+Przywracaj aplikacje po restarcie	Restore apps after a restart
+Widgety paska	Bar widgets
+Panel powitalny	Welcome panel
+Menu zostaje otwarte po uruchomieniu (zamyka Esc)	Menu stays open after launching (Esc closes it)
+Zaokraglone rogi ekranu	Rounded screen corners
+Promien rogow (px)	Corner radius (px)
+animacje	animations
+Animacje	Animations
+Szybkosc animacji (1 = domyslna)	Animation speed (1 = default)
+Sprezystosc (0 = bez przeskoku)	Bounce (0 = no overshoot)
+okna	windows
+Odstep miedzy oknami	Gap between windows
+Ramka	Border
+Szerokosc okna master	Master window width
+Okna master	Master windows
+system	system
+Bez czekania na vblank (tearing, tylko DRM)	No waiting for vblank (tearing, DRM only)
+Pulpity (wiecej od razu, mniej po restarcie)	Workspaces (more at once, fewer after a restart)
+Ostrzezenie o baterii (%)	Low battery warning (%)
+wyglad	look
+Skala czcionki	Font scale
+Odswiezanie paska (s)	Bar refresh (s)
+czcionka globalna: pasek, menu, tytuly i terminal (gdy fontconfig ja zna)	global font: bar, menu, titles and terminal (when fontconfig knows it)
+rozmiar	size
+Pliki	Files
+blad skladni	syntax error
+uruchamiane w terminalu; system pyta o haslo sam	runs in a terminal; the system asks for the password itself
+Sprawdz aktualizacje ({})	Check for updates ({})
+Zaktualizuj system ({})	Update the system ({})
+Nie znaleziono menedzera pakietow (xbps, pacman, apt, dnf, zypper, apk)	No package manager found (xbps, pacman, apt, dnf, zypper, apk)
+Zaktualizuj Flatpaki	Update Flatpaks
+Zaktualizuj Rusta (rustup)	Update Rust (rustup)
+cleaner pokazuje co zniknie i pyta raz; nic nie jest kasowane przed potwierdzeniem	cleaner shows what will go and asks once; nothing is deleted before you confirm
+Znajdz zbedne pliki i posprzataj (cleaner)	Find unneeded files and tidy up (cleaner)
+Co zajmuje miejsce: ~ (du, 15 najwiekszych)	What takes up space: ~ (du, the 15 largest)
+cleaner nie jest zainstalowany (Gucixdev/bash: src/cleaner); dodaj go do PATH	cleaner is not installed (Gucixdev/bash: src/cleaner); add it to PATH
+Blueman nie jest zainstalowany (blueman-manager nie ma w PATH)	Blueman is not installed (blueman-manager is not in PATH)
+panele Blueman otwieraja sie jako okna	Blueman panels open as windows
+kolory: Enter wybiera kolor (suwaki albo wpisany #rrggbb), zmiana jest widoczna od razu	colours: Enter picks a colour (sliders or a typed #rrggbb), the change shows at once
+zapis: wpisz nazwe, Enter zapisuje (Esc wyrzuca zmiany)	save: type a name, Enter saves (Esc discards the changes)
+Zapisz jako: {}	Save as: {}
+nazwa: litery, cyfry, - i _ (do 32 znakow)	name: letters, digits, - and _ (up to 32 characters)
+brak motywu w edycji	no theme being edited
+Odcien	Hue
+Nasycenie	Saturation
+Jasnosc	Brightness
+albo wpisz kod	or type a code
+Ustaw {}	Set {}
+wpisz #rrggbb i Enter	type #rrggbb and press Enter
+wpisz sciezke do pliku motywu i Enter, albo wybierz znaleziony	type the path of a theme file and press Enter, or pick one that was found
+Importuj: {}	Import: {}
+znalezione (*.theme w ~, ~/Downloads, folderze configu)	found (*.theme in ~, ~/Downloads, the config folder)
+Polozenie	Position
+Zegar	Clock
+Data	Date
+elementy	items
+Statystyki: cpu gpu ram vram swap dyski (kolor od 60% i 90%)	Statistics: cpu gpu ram vram swap disks (colour from 60% and 90%)
+klawiatura	keyboard
+powtarzanie klawiszy	key repeat
+mysz i touchpad (nowe ustawienia dzialaja od razu na podlaczonych urzadzeniach)	mouse and touchpad (new settings apply at once to connected devices)
+Naturalne przewijanie	Natural scrolling
+Dotkniecie klika (touchpad)	Tap to click (touchpad)
+mysz i touchpad: wiecej	mouse and touchpad: more
+Przyspieszenie	Acceleration
+Mysz dla leworecznych (zamienione przyciski)	Left-handed mouse (swapped buttons)
+Srodkowy przycisk z dwoch naraz	Middle button from two at once
+Touchpad: wylacz podczas pisania	Touchpad: off while typing
+zmiany wchodza po `finedesktop ctl session restart` (zapisane w config)	changes apply after `finedesktop ctl session restart` (saved in the config)
+{}: {}x{}@{}  pozycja {},{}	{}: {}x{}@{}  position {},{}
+{}: rozdzielczosc i odswiezanie	{}: resolution and refresh rate
+na prawo od {}	right of {}
+na lewo od {}	left of {}
+nad {}	above {}
+pod {}	below {}
+{}: polozenie	{}: position
+Wylacz {}	Turn off {}
+Wlacz {}	Turn on {}
+zaawansowane (DRM; zmiany ekranow wchodza po restarcie sesji, FPS i tearing od razu)	advanced (DRM; screen changes apply after a session restart, FPS and tearing at once)
+{}: zmienne odswiezanie (VRR)	{}: variable refresh rate (VRR)
+wlaczone (FreeSync / G-Sync, gdy ekran umie)	on (FreeSync / G-Sync, when the screen supports it)
+wlaczone	on
+wylaczone	off
+jak w sterowniku	as the driver has it
+Limit klatek (FPS): 0 = co odswiezenie	Frame limit (FPS): 0 = every refresh
+Bez czekania na vblank (tearing, mniejsze opoznienie)	No waiting for vblank (tearing, lower latency)
+dzwiek: lewo/prawo glosnosc, Enter wycisza	sound: left/right volume, Enter mutes
+Wycisz {}	Mute {}
+{}: brak urzadzenia	{}: no device
+Jasnosc ekranu	Screen brightness
+Jasnosc ekranu: brak podswietlenia sterowanego z systemu (monitor: jego przyciski lub ddcutil)	Screen brightness: no backlight the system can control (monitor: its own buttons or ddcutil)
+tapeta: wybor zapisuje sie w config (wallpaper = SCIEZKA)	wallpaper: the choice is saved in the config (wallpaper = PATH)
+tapeta wymaga programu swaybg (xbps-install swaybg / pacman -S swaybg)	the wallpaper needs swaybg (xbps-install swaybg / pacman -S swaybg)
+Dopasowanie	Fit
+wypelnij (przytnij)	fill (crop)
+dopasuj (z ramkami)	fit (with bars)
+rozciagnij	stretch
+do srodka	centre
+kafelki	tile
+Brak (kolor tla motywu)	None (the theme's background colour)
+brak obrazow w ~/Pictures, ~/Pictures/Wallpapers, ~/.local/share/backgrounds	no images in ~/Pictures, ~/Pictures/Wallpapers, ~/.local/share/backgrounds
+glosniki i sluchawki (Enter ustawia domyslne)	speakers and headphones (Enter sets the default)
+mikrofony (Enter ustawia domyslny)	microphones (Enter sets the default)
+  brak (PipeWire nie dziala albo nic nie podlaczono)	  none (PipeWire is not running or nothing is connected)
+kamery (Enter pokazuje podglad, wymaga mpv)	cameras (Enter shows a preview, needs mpv)
+  brak kamer	  no cameras
+moduly jadra: {}  urzadzen PCI: {} (tylko do odczytu)	kernel modules: {}  PCI devices: {} (read only)
+(domyslna systemu)	(system default)
+nie przeszkadzac: zapisane i w logu, bez paska i hooka (krytyczne przechodza)	do not disturb: stored and logged, no bar or hook (critical ones get through)
+Nie przeszkadzac	Do not disturb
+Drzemka: jeszcze {} min	Snooze: {} min left
+Wylacz drzemke	Turn snooze off
+brak powiadomien (ctl notify send -a APP TEKST; programy przez D-Bus: session/nottsd)	no notifications (ctl notify send -a APP TEXT; programs over D-Bus: session/nottsd)
+  wlacz powiadomienia {}	  turn notifications on for {}
+  wycisz {}	  mute {}
+  wyczysc {}	  clear {}
+  log programu {}	  log of {}
+wszystko	everything
+Wyczysc cala historie	Clear the whole history
+Dodaj skrot: {}	Add shortcut: {}
+wpisz `mod+x, akcja` zeby dodac skrot, albo slowo zeby szukac; Enter na skrocie usuwa	type `mod+x, action` to add a shortcut, or a word to search; Enter on a shortcut removes it
+skroty	shortcuts
+pliki w folderze autostart: wlaczony = wykonywalny, spacja przelacza	files in the autostart folder: on = executable, space toggles
+(pusty folder; wrzuc tam skrypt)	(empty folder; put a script there)
+linie `exec =` z configu (edytuj config)	`exec =` lines of the config (edit the config)
+teraz	now
+Uruchom wszystko jeszcze raz	Run everything again
+Jezyk	Language
+automatycznie (jezyk systemu)	automatic (system language)

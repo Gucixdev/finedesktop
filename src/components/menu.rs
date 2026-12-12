@@ -4,6 +4,7 @@
 
 use super::apps;
 use crate::config::{Action, LayoutSel};
+use crate::i18n::{searchable, tr};
 use crate::Desktop;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -273,20 +274,20 @@ impl Entry {
     /// How the entry is drawn: plain text, a checkbox or a slider.
     pub fn row(&self) -> Row {
         match &self.act {
-            Act::Toggle { on, .. } | Act::AutoToggle { on, .. } => Row::Check(self.label.clone(), *on),
+            Act::Toggle { on, .. } | Act::AutoToggle { on, .. } => Row::Check(tr(&self.label), *on),
             Act::Slide { min, max, step, val, .. } => {
                 let text = if *step < 1.0 { format!("{val:.2}") } else { format!("{val:.0}") };
-                Row::Slider(self.label.clone(), ((val - min) / (max - min).max(f32::EPSILON)).clamp(0.0, 1.0), text)
+                Row::Slider(tr(&self.label), ((val - min) / (max - min).max(f32::EPSILON)).clamp(0.0, 1.0), text)
             }
             Act::Hsv { val, max, step, .. } => {
                 let text = if *step < 1.0 { format!("{val:.2}") } else { format!("{val:.0}") };
-                Row::Slider(self.label.clone(), (val / max.max(f32::EPSILON)).clamp(0.0, 1.0), text)
+                Row::Slider(tr(&self.label), (val / max.max(f32::EPSILON)).clamp(0.0, 1.0), text)
             }
-            Act::Color { rgb, .. } | Act::Swatch(rgb) | Act::SetColor(rgb) => Row::Color(self.label.clone(), *rgb),
-            Act::Choice { cur, .. } => Row::Choice(self.label.clone(), cur.clone()),
+            Act::Color { rgb, .. } | Act::Swatch(rgb) | Act::SetColor(rgb) => Row::Color(tr(&self.label), *rgb),
+            Act::Choice { cur, .. } => Row::Choice(tr(&self.label), tr(cur)),
             _ => match &self.icon {
-                Some(i) => Row::Icon(self.label.clone(), i.clone()),
-                None => Row::Item(self.label.clone()),
+                Some(i) => Row::Icon(tr(&self.label), i.clone()),
+                None => Row::Item(tr(&self.label)),
             },
         }
     }
@@ -578,6 +579,7 @@ impl Desktop {
             s("Szerokosc okna master", "mfact", 0.1, 0.9, 0.05, c.mfact),
             s("Okna master", "nmaster", 0.0, 5.0, 1.0, c.nmaster as f32),
             head("system"),
+            super::panels::dropdown("Jezyk", "language", &[("automatycznie (jezyk systemu)", "auto"), ("Polski", "pl"), ("English", "en"), ("Español", "es"), ("日本語", "ja")], &c.language),
             t("Bez czekania na vblank (tearing, tylko DRM)", "tearing", c.tearing),
             s("Pulpity (wiecej od razu, mniej po restarcie)", "workspaces", 1.0, 16.0, 1.0, c.workspaces as f32),
             s("Ostrzezenie o baterii (%)", "low_battery", 0.0, 50.0, 5.0, c.low_battery as f32),
@@ -763,11 +765,11 @@ impl Menu {
         for (i, it) in items.iter().enumerate() {
             if matches!(it.act, Act::Head) {
                 group += 1;
-                head = it.label.to_lowercase();
+                head = searchable(&it.label);
                 continue;
             }
             // in the settings search the name of the panel counts too: "tapeta" finds everything under Tapeta
-            let l = if find { format!("{head} {}", it.label.to_lowercase()) } else { it.label.to_lowercase() };
+            let l = if find { format!("{head} {}", searchable(&it.label)) } else { searchable(&it.label) };
             if words.iter().all(|w| l.contains(w)) {
                 v.push((group, !words.first().is_some_and(|f| l.starts_with(f)), i));
             }
@@ -820,7 +822,7 @@ impl Menu {
             if head_of[i] != last {
                 last = head_of[i];
                 if let Some(h) = last {
-                    rows.push(Row::Head(h.to_string()));
+                    rows.push(Row::Head(tr(h)));
                 }
             }
             if n == sel {
@@ -861,7 +863,7 @@ impl Menu {
 
     /// "Menu > Aplikacje > Flatpak"
     pub fn crumbs(&self) -> String {
-        self.stack.iter().map(|l| l.id.title()).collect::<Vec<_>>().join(" > ")
+        self.stack.iter().map(|l| tr(l.id.title())).collect::<Vec<_>>().join(" > ")
     }
 }
 
