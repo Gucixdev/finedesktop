@@ -276,7 +276,7 @@ impl Default for Config {
             bar_right: vec!["cpu".into(), "ram".into(), "vol".into(), "bat".into(), "clock".into()],
             segments: Vec::new(),
             bar_process: true,
-            launcher_process: false,
+            launcher_process: true,
             bar_interval: 1,
             clock_format: "%H:%M:%S".into(),
             date_format: "%Y-%m-%d".into(),

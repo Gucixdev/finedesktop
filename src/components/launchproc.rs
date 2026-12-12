@@ -2,7 +2,7 @@
 //! the keyboard to itself, your apps, power, backup jobs, files and every command on PATH, type to filter, Enter runs
 //! the row. Super+W (`ctl menu launch`) starts it and, while it is up, stops it. It lives for one use, so every start
 //! is the binary that is on disk now: after `./install` there is nothing to restart. Switched on with
-//! `launcher_process = on`; off, Super+W opens the menu panel of the desktop as before.
+//! `launcher_process` (the default); off, Super+W opens the menu panel of the desktop as before.
 
 use std::{
     path::PathBuf,
