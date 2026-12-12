@@ -606,3 +606,12 @@ msgstr "シャットダウン"
 msgid "power: {}"
 msgstr "電源: {}"
 
+msgid "Lock after idle (minutes, 0 = never)"
+msgstr "無操作でロック(分、0=なし)"
+
+msgid "Suspend after idle (minutes, 0 = never)"
+msgstr "無操作でサスペンド(分、0=なし)"
+
+msgid "Network (netman)"
+msgstr "ネットワーク(netman)"
+

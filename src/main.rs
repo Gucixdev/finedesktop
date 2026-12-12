@@ -66,6 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if tick % 3 == 0 {
                 st.reload_panels();
             }
+            st.idle_tick();
             if tick % st.config.bar_interval.max(1) == 0 {
                 st.bar_dirty = true;
             }

@@ -606,3 +606,12 @@ msgstr "wyłącz komputer"
 msgid "power: {}"
 msgstr "zasilanie: {}"
 
+msgid "Lock after idle (minutes, 0 = never)"
+msgstr "Zablokuj po bezczynności (minuty, 0 = nigdy)"
+
+msgid "Suspend after idle (minutes, 0 = never)"
+msgstr "Uśpij po bezczynności (minuty, 0 = nigdy)"
+
+msgid "Network (netman)"
+msgstr "Sieć (netman)"
+

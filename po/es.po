@@ -606,3 +606,12 @@ msgstr "apagar el equipo"
 msgid "power: {}"
 msgstr "energía: {}"
 
+msgid "Lock after idle (minutes, 0 = never)"
+msgstr "Bloquear tras inactividad (minutos, 0 = nunca)"
+
+msgid "Suspend after idle (minutes, 0 = never)"
+msgstr "Suspender tras inactividad (minutos, 0 = nunca)"
+
+msgid "Network (netman)"
+msgstr "Red (netman)"
+

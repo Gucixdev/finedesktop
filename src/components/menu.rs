@@ -493,7 +493,13 @@ impl Desktop {
             ],
             Id::SetLook => group(&[("Theme", Id::Themes), ("Mode", Id::Modes), ("Window layout", Id::Layouts), ("Fonts", Id::Fonts), ("Bar", Id::Bar), ("Wallpaper", Id::Wallpaper)]),
             Id::SetInput => group(&[("Keyboard and mouse", Id::Input), ("Shortcuts", Id::Keys)]),
-            Id::SetHardware => group(&[("Screens", Id::Screens), ("Sound", Id::Audio), ("Bluetooth", Id::Bluetooth), ("Devices: speakers, microphones, cameras, brightness", Id::Devices), ("Drivers", Id::Drivers)]),
+            Id::SetHardware => {
+                let mut v = group(&[("Screens", Id::Screens), ("Sound", Id::Audio), ("Bluetooth", Id::Bluetooth), ("Devices: speakers, microphones, cameras, brightness", Id::Devices), ("Drivers", Id::Drivers)]);
+                if super::settings::settings_hardware::has("netman") {
+                    v.insert(2, e("Network (netman)", Act::Run { cmd: "netman".into(), terminal: true }));
+                }
+                v
+            }
             Id::SetSystem => group(&[("General", Id::General), ("Autostart", Id::Autostart), ("Apps", Id::Prefer), ("Notifications", Id::Notes), ("Trash", Id::Trash), ("Updates", Id::Update), ("Disk cleanup", Id::Cleaner), ("Config and engines", Id::System)]),
             Id::Find => self.find_entries(),
             Id::Pick => self.menu.as_ref().and_then(|m| m.stack.iter().rev().find(|l| l.id == Id::Pick).map(|l| l.items.clone())).unwrap_or_default(),
@@ -582,6 +588,8 @@ impl Desktop {
             super::panels::dropdown("Language", "language", &[("automatic (system language)", "auto"), ("Polski", "pl"), ("English", "en"), ("Español", "es"), ("日本語", "ja")], &c.language),
             t("No waiting for vblank (tearing, DRM only)", "tearing", c.tearing),
             s("Workspaces (more at once, fewer after a restart)", "workspaces", 1.0, 16.0, 1.0, c.workspaces as f32),
+            s("Lock after idle (minutes, 0 = never)", "idle_lock", 0.0, 60.0, 5.0, c.idle_lock as f32),
+            s("Suspend after idle (minutes, 0 = never)", "idle_suspend", 0.0, 120.0, 5.0, c.idle_suspend as f32),
             s("Low battery warning (%)", "low_battery", 0.0, 50.0, 5.0, c.low_battery as f32),
             head("look"),
             s("Font scale", "font_scale", 1.0, 4.0, 1.0, c.font_scale as f32),

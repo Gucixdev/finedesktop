@@ -102,6 +102,9 @@ pub struct Desktop {
     pub menu_hold: Option<crate::components::menu::Hold>,
     /// something a bar shows changed; the `bar` event goes out on the next frame
     pub bar_dirty: bool,
+    /// the last keyboard or pointer input, and which idle actions have fired since (components/sessions.rs)
+    pub last_input: std::time::Instant,
+    pub idle_done: u8,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
@@ -231,6 +234,8 @@ impl Desktop {
             theme_draft: None,
             input_devices: Vec::new(),
             bar_dirty: true,
+            last_input: std::time::Instant::now(),
+            idle_done: 0,
             barsup: Default::default(),
             launchsup: Default::default(),
             login: None,

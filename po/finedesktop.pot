@@ -606,3 +606,12 @@ msgstr ""
 msgid "power: {}"
 msgstr ""
 
+msgid "Lock after idle (minutes, 0 = never)"
+msgstr ""
+
+msgid "Suspend after idle (minutes, 0 = never)"
+msgstr ""
+
+msgid "Network (netman)"
+msgstr ""
+

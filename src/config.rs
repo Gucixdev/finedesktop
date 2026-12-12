@@ -151,6 +151,9 @@ pub struct Config {
     pub rules: Vec<crate::components::window::Rule>,
     /// warn at this battery percentage (0 = off)
     pub low_battery: i32,
+    /// `idle_lock` / `idle_suspend`: minutes without input before the screen locks / the machine suspends (0 = never)
+    pub idle_lock: i32,
+    pub idle_suspend: i32,
     /// filesystem the `disk` / `disk-bar` bar items show (any path on it)
     pub disk: String,
     /// actions refused when they come over `ctl`
@@ -253,6 +256,8 @@ impl Default for Config {
             ctl_deny: Vec::new(),
             rules: Vec::new(),
             low_battery: 15,
+            idle_lock: 0,
+            idle_suspend: 0,
             disk: "/".into(),
             prefer: crate::components::settings::settings_preferaps::defaults(),
             menu: "dmenu_run".into(),
@@ -462,6 +467,8 @@ impl Config {
             "rule" => self.rules.push(crate::components::window::Rule::parse(val).ok_or_else(|| format!("rule: APP [ws=N] [name=TEXT], got {val:?}"))?),
             "disk" => self.disk = expand_home(val),
             "low_battery" => self.low_battery = n(val)?.clamp(0, 100),
+            "idle_lock" => self.idle_lock = n(val)?.clamp(0, 1440),
+            "idle_suspend" => self.idle_suspend = n(val)?.clamp(0, 1440),
             "ctl_deny" => self.ctl_deny = val.split_whitespace().map(String::from).collect(),
             "menu" => {
                 self.menu = expand_home(val);
