@@ -101,7 +101,7 @@ Ustawienia (`ctl menu open settings`, ids `general`, `themes`, `fonts`, `bar`, `
 - Motyw > Utworz motyw: 12 colours, Enter on one opens a picker (hue / saturation / value sliders, or type `#rrggbb` and Enter). The change shows live; type a name and Enter on "Zapisz jako" writes `<config dir>/themes/NAME` and uses it; Esc throws the draft away.
 - Motyw > Importuj motyw z pliku: type a path (or pick a found `*.theme` in ~, ~/Downloads, the config dir). The file must parse as a theme, it is copied into `themes/` and used.
 - Pasek: position, clock and date format, the stats item, tab height, refresh. Klawiatura i mysz: layout, options, key repeat, pointer speed, natural scroll, tap to click, focus follows mouse. Ogolne has the animation speed and bounce sliders.
-- Ekrany: per screen the mode list, position next to another screen, off/on. It is saved as `output = NAME mode=WxH@HZ pos=X,Y off` and applied when the compositor starts (`finedesktop ctl session restart`); no scale or rotation yet. Not run on a real DRM session, only the nested window.
+- Ekrany: per screen the mode list, position next to another screen, off/on, adaptive sync (VRR). It is saved as `output = NAME mode=WxH@HZ pos=X,Y vrr=on off` and applied when the compositor starts (`finedesktop ctl session restart`); no scale or rotation yet. Not run on a real DRM session, only the nested window.
 - Skroty (`ctl menu open keys`): every bind, filtered by typing. Typing `mod+x, spawn foot` offers "Dodaj skrot" (checked, then written as a `bind =` line); Enter on a bind removes its line and, when the default config has it, writes an `unbind =`. Autostart (`ctl menu open autostart`): the files of the autostart folder, on while executable (Space flips the bit), the `exec =` lines, and "run again". Bluetooth (`ctl menu open bluetooth`) opens Blueman's own windows (manager, adapters, services, assistant), one entry per `blueman-*` found in PATH; they are ordinary windows, not embedded in the menu. Ogolne also has tearing, the number of workspaces (more at once, fewer after a restart) and the low battery threshold.
 - Dzwiek (`ctl menu open audio`): speakers and microphone sliders with a mute each, through `wpctl`. The same two sliders sit on top of the launcher (Super+W): Left/Right changes the volume, Enter mutes; the cursor still starts on Aplikacje. The mic key (XF86AudioMicMute) now mutes the microphone, not the speakers.
 - Dark / light: `ctl theme toggle` (also `dark`, `light`; Super+Shift+D, and Motyw > Przelacz jasny / ciemny) switches to the partner of the current theme (`official-dark` <-> `official-light`, otherwise the official pair) and remembers it in the config.
@@ -118,6 +118,10 @@ A theme is a separate setting from a mode: a theme is how it looks, a mode is ho
   inside it already. `focus_follows_mouse` is the other direction.
 - `tearing = on` (default off): DRM page flips do not wait for vblank (lower latency, visible tearing). Falls back to a
   normal flip when the driver refuses; not verified on real hardware yet. Applied by `ctl reload`.
+- `max_fps = N` (default 0 = every refresh): the DRM backend draws at most N frames a second. The frame lands on a later vblank, so
+  the real rate is the refresh divided by a whole number; with `vrr=on` it follows the draw time. `vrr=on` is only tried when the
+  connector reports adaptive sync, else it is logged and ignored. Neither is verified on real hardware yet. Both, and tearing, are in
+  Ustawienia > Ekrany > zaawansowane.
 
 ## Menu and logs
 

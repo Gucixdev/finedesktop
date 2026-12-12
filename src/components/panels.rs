@@ -326,6 +326,19 @@ impl Desktop {
             v.push(e(&format!("Wlacz {}", o.name), Act::Out(format!("{} on", o.name))));
         }
         v.push(self.brightness_entry());
+        v.push(head("zaawansowane (DRM; zmiany ekranow wchodza po restarcie sesji, FPS i tearing od razu)"));
+        for m in &self.mons {
+            let name = m.output.name();
+            let cur = self.config.outputs.iter().find(|o| o.name == name).and_then(|o| o.vrr);
+            let cur_s = match cur { Some(true) => "wlaczone", Some(false) => "wylaczone", None => "jak w sterowniku" };
+            let options = vec![
+                e(&mark(cur == Some(true), "wlaczone (FreeSync / G-Sync, gdy ekran umie)"), Act::Out(format!("{name} vrr=on"))),
+                e(&mark(cur == Some(false), "wylaczone"), Act::Out(format!("{name} vrr=off"))),
+            ];
+            v.push(Entry { icon: None, label: format!("{name}: zmienne odswiezanie (VRR)"), act: Act::Choice { cur: cur_s.into(), sel: if cur == Some(false) { 1 } else { 0 }, options } });
+        }
+        v.push(e("Limit klatek (FPS): 0 = co odswiezenie", Act::Slide { key: "max_fps", min: 0.0, max: 360.0, step: 15.0, val: self.config.max_fps as f32 }));
+        v.push(e("Bez czekania na vblank (tearing, mniejsze opoznienie)", Act::Toggle { key: "tearing", on: self.config.tearing }));
         v
     }
 
@@ -348,6 +361,7 @@ impl Desktop {
             }
             cfg.mode = new.mode.or(cfg.mode);
             cfg.pos = new.pos.or(cfg.pos);
+            cfg.vrr = new.vrr.or(cfg.vrr);
             cfg.off |= new.off;
         }
         if let Err(err) = outputs::persist(&cfg) {

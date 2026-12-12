@@ -59,6 +59,10 @@ smithay::backend::renderer::element::render_elements! {
 struct Head {
     output: Output,
     compositor: Compositor,
+    /// when this output was last drawn (for `max_fps`)
+    last: std::time::Instant,
+    /// a delayed draw is already waiting (`max_fps`): do not stack another
+    waiting: bool,
 }
 
 /// Everything the DRM backend owns; lives in `Desktop::drm`.
@@ -182,7 +186,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
         let surface = drm.create_surface(crtc, *mode, &[info.handle()])?;
         let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
         let exporter = GbmFramebufferExporter::new(gbm.clone(), node.into());
-        let compositor = DrmCompositor::new(
+        let mut compositor = DrmCompositor::new(
             &output,
             surface,
             None,
@@ -196,7 +200,17 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
         tracing::info!("output {name} {}x{}@{}", wl_mode.size.w, wl_mode.size.h, wl_mode.refresh / 1000);
         used.push(crtc);
         state.add_output(output.clone());
-        heads.insert(crtc, Head { output, compositor });
+        if let Some(v) = want.as_ref().and_then(|o| o.vrr) {
+            use smithay::backend::drm::VrrSupport;
+            match compositor.vrr_supported(info.handle()) {
+                Ok(VrrSupport::NotSupported) | Err(_) if v => tracing::warn!("output {name}: vrr = on, but the screen or the driver has no adaptive sync"),
+                _ => match compositor.use_vrr(v) {
+                    Ok(()) => tracing::info!("output {name}: vrr {}", if v { "on" } else { "off" }),
+                    Err(e) => tracing::warn!("output {name}: vrr: {e}"),
+                },
+            }
+        }
+        heads.insert(crtc, Head { output, compositor, last: std::time::Instant::now(), waiting: false });
     }
     if heads.is_empty() {
         return Err("no connected output".into());
@@ -224,7 +238,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
                 && let Some(h) = d.heads.get_mut(&crtc) {
                     let _ = h.compositor.frame_submitted();
                 }
-            render(state, crtc);
+            render_paced(state, crtc);
         }
         DrmEvent::Error(e) => tracing::error!("drm: {e}"),
     })?;
@@ -271,6 +285,36 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
     Ok(())
 }
 
+/// Draw after a vblank, but not sooner than `max_fps` allows (0 = at once). The frame lands on a later vblank, so the real rate
+/// is the refresh divided by a whole number; adaptive sync follows the draw time exactly.
+fn render_paced(state: &mut Desktop, crtc: crtc::Handle) {
+    let cap = state.config.max_fps;
+    let Some(h) = state.drm.as_mut().and_then(|d| d.heads.get_mut(&crtc)) else { return };
+    let wait = pace_wait(cap, h.last.elapsed());
+    if wait.is_zero() {
+        return render(state, crtc);
+    }
+    if h.waiting {
+        return;
+    }
+    h.waiting = true;
+    state.loop_handle.insert_source(Timer::from_duration(wait), move |_, _, s| {
+        if let Some(h) = s.drm.as_mut().and_then(|d| d.heads.get_mut(&crtc)) {
+            h.waiting = false;
+        }
+        render(s, crtc);
+        TimeoutAction::Drop
+    }).ok();
+}
+
+/// How long to hold the next draw back so that at most `cap` frames a second are drawn, given the time since the last draw.
+fn pace_wait(cap: i32, since: Duration) -> Duration {
+    if cap <= 0 {
+        return Duration::ZERO;
+    }
+    Duration::from_micros(1_000_000 / cap as u64).saturating_sub(since)
+}
+
 /// Draw one output and queue the frame. When nothing changed no vblank will come, so poll again shortly.
 fn render(state: &mut Desktop, crtc: crtc::Handle) {
     // the overlay needs `&mut Desktop` and the renderer at once: lift the backend out of the state meanwhile
@@ -285,6 +329,7 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
         return;
     }
     let Some(head) = d.heads.get_mut(&crtc) else { return };
+    head.last = std::time::Instant::now();
     let output = head.output.clone();
     let Some(geo) = state.space.output_geometry(&output) else { return };
 
@@ -351,5 +396,17 @@ impl Drm {
         if let Err(e) = self.session.change_vt(vt) {
             tracing::warn!("vt switch to {vt}: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cap_holds_a_draw_back_only_when_it_came_too_soon() {
+        assert_eq!(pace_wait(0, Duration::ZERO), Duration::ZERO);
+        assert_eq!(pace_wait(60, Duration::from_millis(30)), Duration::ZERO);
+        assert_eq!(pace_wait(30, Duration::from_millis(10)), Duration::from_micros(33_333 - 10_000));
     }
 }

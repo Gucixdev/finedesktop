@@ -11,6 +11,8 @@ pub struct OutputCfg {
     pub mode: Option<(i32, i32, Option<i32>)>,
     pub pos: Option<(i32, i32)>,
     pub off: bool,
+    /// variable refresh rate (adaptive sync) on this connector: None = leave it as the driver has it
+    pub vrr: Option<bool>,
 }
 
 /// A mode a connector offers: width, height, refresh in mHz.
@@ -20,7 +22,7 @@ impl OutputCfg {
     /// The value of an `output =` line: `HDMI-A-1 mode=1920x1080@60 pos=1920,0`.
     pub fn parse(val: &str) -> Result<OutputCfg, String> {
         let mut w = val.split_whitespace();
-        let name = w.next().ok_or("output = NAME [mode=WxH[@HZ]] [pos=X,Y] [off]")?;
+        let name = w.next().ok_or("output = NAME [mode=WxH[@HZ]] [pos=X,Y] [vrr=on|off] [off]")?;
         let mut c = OutputCfg { name: name.into(), ..OutputCfg::default() };
         for a in w {
             match a.split_once('=') {
@@ -29,6 +31,7 @@ impl OutputCfg {
                     let (x, y) = p.split_once(',').ok_or_else(|| format!("pos must look like 1920,0, got {p:?}"))?;
                     c.pos = Some((x.parse().map_err(|_| format!("bad pos x {x:?}"))?, y.parse().map_err(|_| format!("bad pos y {y:?}"))?));
                 }
+                Some(("vrr", v)) => c.vrr = Some(match v { "on" | "yes" | "true" | "1" => true, "off" | "no" | "false" | "0" => false, _ => return Err(format!("vrr is on or off, got {v:?}")) }),
                 None if a == "off" => c.off = true,
                 _ => return Err(format!("unknown output setting {a:?}")),
             }
@@ -46,6 +49,9 @@ impl OutputCfg {
         }
         if let Some((x, y)) = self.pos {
             s += &format!(" pos={x},{y}");
+        }
+        if let Some(v) = self.vrr {
+            s += if v { " vrr=on" } else { " vrr=off" };
         }
         if self.off {
             s += " off";
@@ -127,9 +133,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn vrr_parses_round_trips_and_rejects_nonsense() {
+        let c = OutputCfg::parse("DP-1 mode=2560x1440@144 vrr=on").unwrap();
+        assert_eq!(c.vrr, Some(true));
+        assert_eq!(c.to_line(), "output = DP-1 mode=2560x1440@144 vrr=on");
+        assert_eq!(OutputCfg::parse("DP-1 vrr=no").unwrap().vrr, Some(false));
+        assert_eq!(OutputCfg::parse("DP-1").unwrap().vrr, None);
+        assert!(OutputCfg::parse("DP-1 vrr=maybe").is_err());
+    }
+
+    #[test]
     fn a_line_round_trips() {
         let c = OutputCfg::parse("HDMI-A-1 mode=1920x1080@60 pos=1920,0").unwrap();
-        assert_eq!(c, OutputCfg { name: "HDMI-A-1".into(), mode: Some((1920, 1080, Some(60))), pos: Some((1920, 0)), off: false });
+        assert_eq!(c, OutputCfg { name: "HDMI-A-1".into(), mode: Some((1920, 1080, Some(60))), pos: Some((1920, 0)), off: false, vrr: None });
         assert_eq!(OutputCfg::parse(&c.to_line()["output = ".len()..]).unwrap(), c);
         assert_eq!(OutputCfg::parse("DP-1 off").unwrap().to_line(), "output = DP-1 off");
         assert!(OutputCfg::parse("DP-1 mode=big").is_err() && OutputCfg::parse("DP-1 pos=1").is_err() && OutputCfg::parse("DP-1 scale=2").is_err() && OutputCfg::parse("").is_err());

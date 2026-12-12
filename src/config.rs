@@ -219,6 +219,8 @@ pub struct Config {
     pub mouse_follows_focus: bool,
     /// `tearing = on`: page flips do not wait for vblank (lower latency, visible tearing); DRM only, falls back when the driver refuses
     pub tearing: bool,
+    /// `max_fps = N`: the DRM backend draws at most N frames a second per screen (0 = every refresh, the default); lower than the refresh saves power and heat
+    pub max_fps: i32,
     /// `restore = off`: do not start the apps of the last session again at start (components/restore.rs)
     pub restore: bool,
     /// `corners = on` rounds the corners of every screen by `corner_radius` pixels
@@ -293,6 +295,7 @@ impl Default for Config {
             focus_follows_mouse: true,
             mouse_follows_focus: true,
             tearing: false,
+            max_fps: 0,
             restore: true,
             corners: false,
             corner_radius: 16,
@@ -524,6 +527,7 @@ impl Config {
             "menu_stay" => self.menu_stay = matches!(val, "on" | "true" | "yes" | "1"),
             "restore" => self.restore = matches!(val, "on" | "true" | "yes" | "1"),
             "tearing" => self.tearing = matches!(val, "on" | "true" | "yes" | "1"),
+            "max_fps" => self.max_fps = n(val)?.clamp(0, 360),
             "focus_follows_mouse" => self.focus_follows_mouse = matches!(val, "on" | "true" | "yes" | "1"),
             "widgets" => self.widgets = matches!(val, "on" | "true" | "yes" | "1"),
             "enter" => self.enter = val.into(),
