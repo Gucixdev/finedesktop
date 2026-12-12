@@ -33,6 +33,8 @@ pub fn read_swap() -> Option<u32> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Disk {
+    /// the physical disk the partitions sit on (`sda`, `nvme0n1`); empty = show the mount point
+    pub name: String,
     pub mount: String,
     pub total: u64,
     pub free: u64,
@@ -43,8 +45,11 @@ impl Disk {
         (self.total.saturating_sub(self.free.min(self.total)) * 100 / self.total.max(1)) as u32
     }
 
-    /// `/` stays `/`, `/data` becomes `data`, `/run/media/x/USB` becomes `USB`.
+    /// The disk name (`sda`, `sdb`); without one the mount point: `/` stays `/`, `/data` becomes `data`, `/run/media/x/USB` becomes `USB`.
     pub fn label(&self) -> String {
+        if !self.name.is_empty() {
+            return self.name.clone();
+        }
         match self.mount.rsplit('/').find(|s| !s.is_empty()) {
             Some(s) => s.to_string(),
             None => "/".into(),
@@ -71,6 +76,25 @@ fn unescape(s: &str) -> String {
 /// Mount points of the real disks in /proc/mounts: block devices only (no loop, no tmpfs, no bind of a pseudo fs), and a
 /// device mounted several times (btrfs subvolumes) counts once, under its shortest mount point. Order of first appearance.
 pub fn parse_mounts(text: &str) -> Vec<String> {
+    parse_mount_devs(text).into_iter().map(|(_, m)| m).collect()
+}
+
+/// `/dev/sda2` -> `sda`, `/dev/nvme0n1p3` -> `nvme0n1`, `/dev/mmcblk0p1` -> `mmcblk0`; device-mapper names stay whole.
+pub fn disk_name(dev: &str) -> String {
+    let n = dev.strip_prefix("/dev/").unwrap_or(dev);
+    if n.starts_with("mapper/") || n.starts_with("dm-") || !n.ends_with(|c: char| c.is_ascii_digit()) {
+        return n.to_string();
+    }
+    let t = n.trim_end_matches(|c: char| c.is_ascii_digit());
+    match t.strip_suffix('p') {
+        Some(base) if base.ends_with(|c: char| c.is_ascii_digit()) => base.to_string(),
+        _ if t.is_empty() || t.ends_with('-') => n.to_string(),
+        _ => t.to_string(),
+    }
+}
+
+/// Like `parse_mounts`, with the device of each entry.
+pub fn parse_mount_devs(text: &str) -> Vec<(String, String)> {
     let mut seen: Vec<(String, String)> = Vec::new();
     for l in text.lines() {
         let mut f = l.split_whitespace();
@@ -88,12 +112,27 @@ pub fn parse_mounts(text: &str) -> Vec<String> {
             None => seen.push((dev.to_string(), mnt)),
         }
     }
-    seen.into_iter().map(|(_, m)| m).collect()
+    seen
 }
 
+/// One entry per physical disk: the partitions of `sda` add up to one `sda`.
 pub fn read_disks() -> Vec<Disk> {
     let text = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
-    parse_mounts(&text).into_iter().filter_map(|m| super::widgets::read_disk(&m).map(|(total, free)| Disk { mount: m, total, free })).collect()
+    group_disks(parse_mount_devs(&text).into_iter().filter_map(|(dev, m)| super::widgets::read_disk(&m).map(|(total, free)| (disk_name(&dev), m, total, free))).collect())
+}
+
+fn group_disks(parts: Vec<(String, String, u64, u64)>) -> Vec<Disk> {
+    let mut out: Vec<Disk> = Vec::new();
+    for (name, mount, total, free) in parts {
+        match out.iter_mut().find(|d| d.name == name) {
+            Some(d) => {
+                d.total += total;
+                d.free += free;
+            }
+            None => out.push(Disk { name, mount, total, free }),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -126,8 +165,22 @@ mod tests {
     }
 
     #[test]
+    fn partitions_become_one_disk_named_like_the_device() {
+        assert_eq!(disk_name("/dev/sda2"), "sda");
+        assert_eq!(disk_name("/dev/sdb"), "sdb");
+        assert_eq!(disk_name("/dev/nvme0n1p3"), "nvme0n1");
+        assert_eq!(disk_name("/dev/mmcblk0p1"), "mmcblk0");
+        assert_eq!(disk_name("/dev/mapper/vg1"), "mapper/vg1");
+        assert_eq!(disk_name("/dev/dm-0"), "dm-0");
+        let g = group_disks(vec![("sda".into(), "/".into(), 100, 40), ("sda".into(), "/boot".into(), 10, 5), ("sdb".into(), "/data".into(), 200, 100)]);
+        assert_eq!(g.len(), 2);
+        assert_eq!((g[0].label(), g[0].total, g[0].free, g[0].used_pct()), ("sda".to_string(), 110, 45, 59));
+        assert_eq!(g[1].label(), "sdb");
+    }
+
+    #[test]
     fn disk_labels_and_percent() {
-        let d = |m: &str| Disk { mount: m.into(), total: 200, free: 50 };
+        let d = |m: &str| Disk { name: String::new(), mount: m.into(), total: 200, free: 50 };
         assert_eq!(d("/").label(), "/");
         assert_eq!(d("/data").label(), "data");
         assert_eq!(d("/run/media/me/My USB").label(), "My USB");

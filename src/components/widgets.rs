@@ -15,9 +15,9 @@ use std::{
 
 use crate::config::Config;
 
-pub const BUILTIN: [&str; 23] = [
+pub const BUILTIN: [&str; 24] = [
     "tags", "layout", "|", "spk", "vol", "mic", "cpu", "gpu", "ram", "vram", "bat", "date", "clock", "disk", "disk-bar", "cpu-graph", "ram-graph", "gpu-graph",
-    "vram-graph", "swap", "swap-graph", "disks", "stats",
+    "vram-graph", "swap", "swap-graph", "disks", "stats", "bt",
 ];
 
 /// Samples kept for the mini graphs (one per `bar_interval`, so 30 s by default).
@@ -45,6 +45,8 @@ pub struct Shared {
     pub swap: Option<u32>,
     /// every real disk (see `stats`)
     pub disks: Vec<super::stats::Disk>,
+    /// connected Bluetooth devices: alias and battery percent when the device reports one (from `netman bt connected`)
+    pub bt: Vec<(String, Option<u32>)>,
     disk_path: String,
     /// last `HIST` samples (0-100) per graph: cpu ram gpu vram swap
     pub hist: HashMap<&'static str, Vec<u8>>,
@@ -58,6 +60,24 @@ pub struct Shared {
 
 pub struct Widgets {
     pub shared: Arc<Mutex<Shared>>,
+}
+
+/// `netman bt connected`: "ADDRESS<TAB>PERCENT or -<TAB>ALIAS" per line. No netman or no bluez gives an empty list.
+pub fn parse_bt(text: &str) -> Vec<(String, Option<u32>)> {
+    text.lines()
+        .filter_map(|l| {
+            let mut f = l.splitn(3, '\t');
+            let (_, bat, alias) = (f.next()?, f.next()?, f.next()?);
+            (!alias.is_empty()).then(|| (alias.to_string(), bat.trim_end_matches('%').parse::<u32>().ok().map(|p| p.min(100))))
+        })
+        .collect()
+}
+
+fn read_bt() -> Vec<(String, Option<u32>)> {
+    match Command::new("timeout").args(["2", "netman", "bt", "connected"]).stdin(Stdio::null()).stderr(Stdio::null()).output() {
+        Ok(o) if o.status.success() => parse_bt(&String::from_utf8_lossy(&o.stdout)),
+        _ => Vec::new(),
+    }
 }
 
 fn first_line(cmd: &str) -> String {
@@ -190,7 +210,7 @@ impl Widgets {
         let sh = shared.clone();
         std::thread::spawn(move || {
             let long_ago = Instant::now() - Duration::from_secs(99);
-            let (mut prev, mut last_stats, mut last_vol, mut last_gpu, mut last_disk) = (read_cpu(), long_ago, long_ago, long_ago, long_ago);
+            let (mut prev, mut last_stats, mut last_vol, mut last_gpu, mut last_disk, mut last_bt) = (read_cpu(), long_ago, long_ago, long_ago, long_ago, long_ago);
             let mut last_run: HashMap<String, Instant> = HashMap::new();
             loop {
                 std::thread::sleep(Duration::from_millis(500));
@@ -243,6 +263,11 @@ impl Widgets {
                     let mut g = sh.lock().unwrap();
                     g.disk = d;
                     g.disks = disks;
+                }
+                if last_bt.elapsed() >= Duration::from_secs(10) {
+                    last_bt = Instant::now();
+                    let bt = read_bt();
+                    sh.lock().unwrap().bt = bt;
                 }
                 if enabled {
                     for j in jobs {
@@ -311,6 +336,13 @@ pub fn now(fmt: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bt_lines_become_device_and_battery() {
+        let l = parse_bt("44:5E:CD:59:C9:FA\t70\tRazer Barracuda X (BT)\nAA:BB:CC:DD:EE:FF\t-\tMouse\njunk\n11:22:33:44:55:66\t250\tBig\n");
+        assert_eq!(l, vec![("Razer Barracuda X (BT)".to_string(), Some(70)), ("Mouse".to_string(), None), ("Big".to_string(), Some(100))]);
+        assert!(parse_bt("").is_empty());
+    }
 
     #[test]
     fn volume_line() {

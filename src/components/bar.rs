@@ -101,20 +101,6 @@ fn draw_gfx(cv: &mut Canvas, i: &Item, x: i32, bh: i32, cw: i32, scale: i32, t: 
     }
 }
 
-/// What kind of thing a bar item is; neighbours of different kinds get a separator by themselves.
-fn kind(name: &str) -> &'static str {
-    match name {
-        "tags" | "layout" => "workspaces",
-        "spk" | "vol" | "mic" => "audio",
-        "bat" => "power",
-        "date" | "time" | "clock" => "clock",
-        "notify" => "notify",
-        "cpu" | "ram" | "swap" | "gpu" | "vram" | "disk" | "disks" | "disk-bar" | "stats" => "stats",
-        n if n.ends_with("-graph") => "stats",
-        _ => "custom",
-    }
-}
-
 /// Every statistic once: `cpu-graph` already shows the number, so a plain `cpu` next to it goes; `disks` replaces `disk-bar`;
 /// a name twice (in any zone) stays where it came first. `|` is kept.
 fn tidy(zones: [Vec<String>; 3]) -> [Vec<String>; 3] {
@@ -278,6 +264,16 @@ pub(super) fn items(c: &Config, m: &Facts, sh: &widgets::Shared) -> Zones {
                 out.push(it(format!("vram {v}%"), stats::level_color(v, t.fg, t)));
             }
         }
+        // every connected Bluetooth device with its battery: "Headphones 70%", red from 15 %
+        "bt" => {
+            for (alias, bat) in &sh.bt {
+                let name: String = alias.chars().take(16).collect();
+                match bat {
+                    Some(p) => out.push(it(format!("{name} {p}%"), if *p <= 15 { t.err } else if *p <= 30 { t.warn } else { t.fg })),
+                    None => out.push(it(name, t.fg)),
+                }
+            }
+        }
         "bat" => {
             if let Some((p, chg)) = sh.bat {
                 out.push(it(format!("bat {p}%{}", if chg { "+" } else { "" }), if p <= 15 && !chg { t.err } else { t.fg }));
@@ -311,26 +307,15 @@ pub(super) fn items(c: &Config, m: &Facts, sh: &widgets::Shared) -> Zones {
     let is_sep = |i: &Item| i.text == "|" && i.gfx == Gfx::None;
     let fill = |names: &Vec<String>| -> Vec<Item> {
         let mut out: Vec<Item> = Vec::new();
-        let mut last: Option<&str> = None;
         for n in names {
+            // no separators of its own: only a `|` the user wrote
             if n == "|" {
                 if out.last().is_some_and(|i| !is_sep(i)) {
                     out.push(sep.clone());
                 }
-                last = None;
                 continue;
             }
-            let before = out.len();
             one(n, &mut out);
-            if out.len() == before {
-                continue;
-            }
-            let k = kind(n);
-            // neighbours of different kinds are told apart by a separator the bar draws itself
-            if last.is_some_and(|l| l != k) && before > 0 && !is_sep(&out[before - 1]) {
-                out.insert(before, sep.clone());
-            }
-            last = Some(k);
         }
         while out.last().is_some_and(&is_sep) {
             out.pop();
@@ -749,14 +734,6 @@ mod tests {
     fn the_same_name_is_not_drawn_twice_in_any_zone() {
         let z = tidy([v("tags time"), v(""), v("date time")]);
         assert_eq!((z[0].clone(), z[2].clone()), (v("tags time"), v("date")));
-    }
-
-    #[test]
-    fn kinds_decide_where_separators_go() {
-        assert_eq!(kind("spk"), kind("mic"));
-        assert_ne!(kind("mic"), kind("cpu-graph"));
-        assert_eq!(kind("date"), kind("time"));
-        assert_eq!(kind("cpu-graph"), kind("disks"));
     }
 
     #[test]

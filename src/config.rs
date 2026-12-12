@@ -709,7 +709,7 @@ mod tests {
         assert!(c.apply(DEFAULT).is_empty());
         assert_eq!(c.bar_left, vec!["tags", "layout"]);
         assert!(c.bar_center.is_empty(), "the middle of the bar stays free");
-        assert_eq!(c.bar_right.first().map(String::as_str), Some("spk"));
+        assert_eq!(c.bar_right.first().map(String::as_str), Some("bt"));
         assert_eq!(c.bar_right.last().map(String::as_str), Some("time"));
         assert!(!c.bar_right.iter().any(|n| n == "notify"), "notifications are toasts, not a bar item");
     }
