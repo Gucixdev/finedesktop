@@ -426,7 +426,7 @@ pub(super) fn backup_entries() -> Vec<Entry> {
     v
 }
 
-fn clip_entries() -> Vec<Entry> {
+pub(crate) fn clip_entries() -> Vec<Entry> {
     match std::process::Command::new("cliphist").arg("list").output() {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
             .lines()

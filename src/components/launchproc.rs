@@ -11,7 +11,7 @@ use std::{
 };
 
 use lazyui::{
-    input::{Event, Key, Mods},
+    input::{Event, Key, Mods, MouseKind},
     wl::{
         self,
         panel::{self, Panel},
@@ -98,6 +98,10 @@ struct Model {
     sel: usize,
     /// the first row that is drawn
     top: usize,
+    /// the answer to the text when it is a sum (Calculator, always shown whatever the text): Enter copies it
+    front: Vec<Entry>,
+    /// the clipboard history (cliphist), read once at the start; a few of the entries that match the text are listed
+    clips: Vec<Entry>,
     /// what the text finds on disk; a field so that tests do not depend on the files of the machine
     find: fn(&str) -> Vec<Entry>,
 }
@@ -121,12 +125,12 @@ fn entries() -> Vec<Entry> {
 
 impl Model {
     fn new(items: Vec<Entry>) -> Model {
-        Model { items, files: Vec::new(), query: String::new(), sel: 0, top: 0, find: menu::file_hits }
+        Model { items, front: Vec::new(), clips: Vec::new(), files: Vec::new(), query: String::new(), sel: 0, top: 0, find: menu::file_hits }
     }
 
     /// Everything the list can hold: the fixed part, then the files that the text found.
     fn all(&self) -> impl Iterator<Item = &Entry> {
-        self.items.iter().chain(self.files.iter())
+        self.front.iter().chain(self.items.iter()).chain(self.files.iter())
     }
 
     /// The rows to draw and, in order, the entries that can be run. Every word of the text must be in the label;
@@ -143,8 +147,8 @@ impl Model {
                 continue;
             }
             let l = crate::i18n::searchable(&it.label);
-            if words.iter().all(|w| l.contains(w)) {
-                found.push((group, !words.first().is_some_and(|f| l.starts_with(f)), i));
+            if i < self.front.len() || words.iter().all(|w| l.contains(w)) {
+                found.push((group, i >= self.front.len() && !words.first().is_some_and(|f| l.starts_with(f)), i));
             }
         }
         found.sort_by_key(|&(g, p, _)| (g, p));
@@ -165,11 +169,51 @@ impl Model {
         self.sel = 0;
         self.top = 0;
         self.files.clear();
+        self.front.clear();
+        let text = self.query.trim();
+        // a bare number is not a sum
+        if let Some(v) = super::calc::eval(text).filter(|_| text.parse::<f64>().is_err()) {
+            let r = super::calc::show(v);
+            self.front = vec![menu::head("Calculator"), Entry { icon: None, label: format!("= {r}"), act: Act::Copy(r) }];
+        }
         let hits = (self.find)(self.query.trim());
         if !hits.is_empty() {
             self.files.push(menu::head("Files"));
             self.files.extend(hits);
         }
+        // only for a text of two letters or more, and only the newest few: the history is long and mostly noise
+        let words: Vec<String> = self.query.to_lowercase().split_whitespace().map(String::from).collect();
+        if self.query.trim().chars().count() >= 2 {
+            let found: Vec<Entry> = self.clips.iter().filter(|c| { let l = c.label.to_lowercase(); words.iter().all(|w| l.contains(w.as_str())) }).take(5).cloned().collect();
+            if !found.is_empty() {
+                self.files.push(menu::head("Clipboard"));
+                self.files.extend(found);
+            }
+        }
+    }
+
+    /// A click on the row under `y` (rows start at `head`, `line` high, the first shown is `top`) runs it; a title or the gap does nothing.
+    fn click(&mut self, y: i32, head: i32, line: i32) -> Do {
+        if y <= head {
+            return Do::Nothing;
+        }
+        let (rows, picks) = self.rows();
+        match rows.get(self.top + ((y - head - 1) / line) as usize) {
+            Some(Row::Item(i)) => match picks.iter().position(|p| p == i) {
+                Some(n) => {
+                    self.sel = n;
+                    self.key(Key::Enter, Mods::NONE)
+                }
+                None => Do::Nothing,
+            },
+            _ => Do::Nothing,
+        }
+    }
+
+    /// The wheel moves the selection by three rows and stops at the ends.
+    fn wheel(&mut self, down: bool) {
+        let n = self.rows().1.len();
+        self.sel = if down { (self.sel + 3).min(n.saturating_sub(1)) } else { self.sel.saturating_sub(3) };
     }
 
     fn key(&mut self, k: Key, m: Mods) -> Do {
@@ -209,16 +253,32 @@ impl Model {
 
 // ---- drawing -------------------------------------------------------------------------------------------------------
 
+/// Row height and the y of the first row: the click and the drawing must agree on both.
+fn geometry(c: &super::super::config::Config) -> (i32, i32) {
+    let line = Font::current().h * c.font_scale + 8;
+    (line, line + 8)
+}
+
+/// Where in `label` the first word of the text sits (byte range), when it can be shown without a doubt.
+fn found_at(label: &str, query: &str) -> Option<(usize, usize)> {
+    let word = query.split_whitespace().next()?.to_lowercase();
+    let low = label.to_lowercase();
+    if low.len() != label.len() {
+        return None;
+    }
+    let at = low.find(&word)?;
+    (label.is_char_boundary(at) && label.is_char_boundary(at + word.len())).then_some((at, at + word.len()))
+}
+
 fn paint(model: &mut Model, c: &super::super::config::Config, w: i32, h: i32) -> Vec<u32> {
     let t = &c.theme;
     let scale = c.font_scale;
-    let line = Font::current().h * scale + 8;
+    let (line, head) = geometry(c);
     let mut px = Canvas::new(w, h, t.bg);
     px.rect(0, 0, w, 1, t.accent);
     px.rect(0, h - 1, w, 1, t.accent);
     px.rect(0, 0, 1, h, t.accent);
     px.rect(w - 1, 0, 1, h, t.accent);
-    let head = line + 8;
     px.rect(1, head - 1, w - 2, 1, t.accent);
     let after = px.text(10, 5, "> ", t.accent, scale, w - 10);
     let after = px.text(after, 5, &model.query, t.fg, scale, w - 10);
@@ -235,11 +295,13 @@ fn paint(model: &mut Model, c: &super::super::config::Config, w: i32, h: i32) ->
         }
     }
     let all: Vec<&Entry> = model.all().collect();
+    // an app without an icon keeps the column of the others, so the names line up
+    let icons_on = all.iter().any(|e| e.icon.is_some());
     for (n, row) in rows.iter().skip(model.top).take(fit).enumerate() {
         let y = head + 1 + n as i32 * line;
         match row {
             Row::Head(title) => {
-                px.text(10, y + 4, title, t.accent, scale, w - 10);
+                px.text(10, y + 4, title, t.dim, scale, w - 10);
             }
             Row::Item(i) => {
                 let on = picks.get(model.sel) == Some(i);
@@ -248,11 +310,29 @@ fn paint(model: &mut Model, c: &super::super::config::Config, w: i32, h: i32) ->
                 let mut x = 10;
                 if let Some(img) = all[*i].icon.as_deref().and_then(|name| icons::load(name, (line - 4) as usize)) {
                     px.blit(x, y + 2, &img);
+                }
+                if icons_on {
                     x += line;
                 }
-                px.text(x, y + 4, &crate::i18n::tr(&all[*i].label), fg, scale, w - 10);
+                let label = crate::i18n::tr(&all[*i].label);
+                match found_at(&label, &model.query) {
+                    Some((a, b)) => {
+                        let x = px.text(x, y + 4, &label[..a], fg, scale, w - 10);
+                        let x = px.text(x, y + 4, &label[a..b], if on { fg } else { t.accent }, scale, w - 10);
+                        px.text(x, y + 4, &label[b..], fg, scale, w - 10);
+                    }
+                    None => {
+                        px.text(x, y + 4, &label, fg, scale, w - 10);
+                    }
+                }
             }
         }
+    }
+    if rows.len() > fit {
+        let track = h - head - 3;
+        let bar = (track * fit as i32 / rows.len() as i32).max(8);
+        let at = (track - bar) * model.top as i32 / (rows.len() - fit) as i32;
+        px.rect(w - 4, head + 1 + at, 2, bar, t.dim);
     }
     px.px.as_chunks::<4>().0.iter().map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]])).collect()
 }
@@ -279,6 +359,7 @@ fn serve() -> std::io::Result<()> {
         let _ = Font::select("");
     }
     let mut model = Model::new(entries());
+    model.clips = menu::clip_entries().into_iter().filter(|e| matches!(e.act, Act::Clip(_))).collect();
 
     let mut conn = wire::connect()?;
     let (registry, globals) = wl::registry(&mut conn)?;
@@ -314,13 +395,20 @@ fn serve() -> std::io::Result<()> {
             }
         }
         for ev in events {
-            if let Event::Key(k, m) = ev {
-                match model.key(k, m) {
-                    Do::Nothing => dirty = true,
-                    Do::Close => return Ok(()),
-                    Do::Run(act) => return run_act(&sock, &config.terminal, act),
-                    Do::Typed(cmd) => return run_act(&sock, &config.terminal, Act::Run { cmd, terminal: false }),
+            let done = match ev {
+                Event::Key(k, m) => model.key(k, m),
+                Event::Mouse(MouseKind::Down(0), _, y, _) => model.click(y, geometry(&config).1, geometry(&config).0),
+                Event::Mouse(kind @ (MouseKind::WheelUp | MouseKind::WheelDown), ..) => {
+                    model.wheel(kind == MouseKind::WheelDown);
+                    Do::Nothing
                 }
+                _ => continue,
+            };
+            match done {
+                Do::Nothing => dirty = true,
+                Do::Close => return Ok(()),
+                Do::Run(act) => return run_act(&sock, &config.terminal, act),
+                Do::Typed(cmd) => return run_act(&sock, &config.terminal, Act::Run { cmd, terminal: false }),
             }
         }
     }
@@ -340,6 +428,13 @@ fn run_act(sock: &std::path::Path, terminal: &str, act: Act) -> std::io::Result<
         }
         Act::Ctl(line) => {
             crate::ipc::request(sock, &line)?;
+        }
+        Act::Clip(id) if id.bytes().all(|b| b.is_ascii_digit()) => {
+            Command::new("sh").arg("-c").arg(format!("printf '%s\\t' {id} | cliphist decode | wl-copy")).stdin(Stdio::null()).spawn()?;
+        }
+        // `--`: a negative result must not read as an option
+        Act::Copy(text) => {
+            Command::new("wl-copy").args(["--", &text]).stdin(Stdio::null()).spawn()?;
         }
         _ => {}
     }
@@ -445,5 +540,68 @@ mod tests {
         let v = entries();
         assert!(v.iter().any(|e| e.label == "power: lock" && matches!(&e.act, Act::Ctl(l) if l == "session lock")));
         assert!(v.iter().any(|e| e.label == "sh"), "PATH commands are listed");
+    }
+
+    #[test]
+    fn a_click_runs_the_row_under_it_and_a_title_does_nothing() {
+        let mut m = model();
+        // rows: Apps, Firefox, Files, Kitty, Commands, fish, zfs; head = 10, line = 20
+        assert_eq!(dbg(m.click(11 + 2 * 20 + 5, 10, 20)), run_of("Files"));
+        assert_eq!(dbg(m.click(11 + 4, 10, 20)), dbg(Do::Nothing), "the title Apps");
+        assert_eq!(dbg(m.click(5, 10, 20)), dbg(Do::Nothing), "the text line");
+        assert_eq!(dbg(m.click(11 + 40 * 20, 10, 20)), dbg(Do::Nothing), "below the list");
+        m.top = 4;
+        assert_eq!(dbg(m.click(11 + 20 + 5, 10, 20)), run_of("fish"), "a scrolled list counts from its first shown row");
+    }
+
+    #[test]
+    fn the_wheel_moves_three_rows_and_stops_at_the_ends() {
+        let mut m = model();
+        m.wheel(true);
+        assert_eq!(m.sel, 3);
+        m.wheel(true);
+        assert_eq!(m.sel, 4, "five runnable rows: the last is 4");
+        m.wheel(false);
+        m.wheel(false);
+        assert_eq!(m.sel, 0);
+    }
+
+    #[test]
+    fn the_first_word_is_found_in_the_label_without_splitting_a_character() {
+        assert_eq!(found_at("Firefox", "FIRE x"), Some((0, 4)));
+        assert_eq!(found_at("Hardware Locality", "loc"), Some((9, 12)));
+        assert_eq!(found_at("Firefox", "zzz"), None);
+        assert_eq!(found_at("Firefox", "  "), None);
+        assert_eq!(found_at("\u{130}stanbul", "st"), None, "a lowercase form of another length is not trusted");
+    }
+
+    #[test]
+    fn a_sum_gets_a_calculator_row_on_top_that_copies_the_result() {
+        let mut m = model();
+        typing(&mut m, "2+3*4");
+        assert_eq!(labels(&m)[..2], ["[Calculator]", "= 14"]);
+        assert_eq!(dbg(m.key(Key::Enter, Mods::NONE)), dbg(Do::Run(Act::Copy("14".into()))));
+        let mut m = model();
+        typing(&mut m, "42");
+        assert!(m.front.is_empty(), "a bare number is not a sum");
+        m.key(Key::Backspace, Mods::NONE);
+        m.key(Key::Backspace, Mods::NONE);
+        typing(&mut m, "fi");
+        assert!(m.front.is_empty());
+    }
+
+    #[test]
+    fn the_clipboard_history_shows_up_for_a_text_that_matches_it() {
+        let mut m = model();
+        m.clips = vec![
+            Entry { icon: None, label: "git push origin".into(), act: Act::Clip("7".into()) },
+            Entry { icon: None, label: "shopping list".into(), act: Act::Clip("8".into()) },
+        ];
+        typing(&mut m, "g");
+        assert!(!labels(&m).contains(&"[Clipboard]".to_string()), "one letter is too little");
+        typing(&mut m, "it");
+        assert_eq!(labels(&m)[labels(&m).len() - 2..], ["[Clipboard]", "git push origin"]);
+        m.sel = m.rows().1.len() - 1;
+        assert_eq!(dbg(m.key(Key::Enter, Mods::NONE)), dbg(Do::Run(Act::Clip("7".into()))));
     }
 }
