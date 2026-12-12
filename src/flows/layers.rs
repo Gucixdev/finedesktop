@@ -48,7 +48,7 @@ impl Desktop {
         vec![
             Panel { name: "bar", layer: Layer::Top, shown: self.config.bar != crate::config::BarPos::Off },
             Panel { name: "welcome", layer: Layer::Bottom, shown: self.panel_visible(self.focus_mon.min(self.mons.len().saturating_sub(1))) },
-            Panel { name: "menu", layer: Layer::Overlay, shown: self.menu.is_some() },
+            Panel { name: "menu", layer: Layer::Overlay, shown: self.menu.as_ref().is_some_and(|m| !m.remote) },
         ]
     }
 

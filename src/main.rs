@@ -36,6 +36,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().map(String::as_str) == Some("launcher") {
         std::process::exit(components::launchproc::run());
     }
+    // the settings panel, as its own program; opening it starts it (settings_process = on)
+    if args.first().map(String::as_str) == Some("settings") {
+        std::process::exit(components::setproc::run());
+    }
     // the desktop icons, as their own program; the desktop starts it when desktop_icons = on
     if args.first().map(String::as_str) == Some("desktop") {
         std::process::exit(components::deskproc::run());
@@ -92,6 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.add_component(Box::new(components::crash::Crash));
     state.add_component(Box::new(components::barproc::Bar));
     state.add_component(Box::new(components::deskproc::Icons));
+    state.add_component(Box::new(components::setproc::Watch));
     state.add_component(Box::new(components::autostart::Autostart));
     state.add_component(Box::new(components::restore::Restore::default()));
     state.add_component(Box::new(components::power::Power::default()));

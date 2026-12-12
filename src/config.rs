@@ -180,6 +180,8 @@ pub struct Config {
     pub bar_process: bool,
     /// Super+W starts `finedesktop launcher` instead of opening the menu panel
     pub launcher_process: bool,
+    /// `settings_process = on`: the settings panel is drawn by `finedesktop settings`, its own program
+    pub settings_process: bool,
     /// `desktop_icons = on`: the folder ~/Desktop as icons on the wallpaper, drawn by `finedesktop desktop` (off by default)
     pub desktop_icons: bool,
     /// seconds between bar refreshes (clock, cpu, ram ...)
@@ -279,6 +281,7 @@ impl Default for Config {
             segments: Vec::new(),
             bar_process: true,
             launcher_process: true,
+            settings_process: true,
             desktop_icons: false,
             bar_interval: 1,
             clock_format: "%H:%M:%S".into(),
@@ -494,6 +497,7 @@ impl Config {
             },
             "bar_process" => self.bar_process = matches!(val, "on" | "true" | "yes" | "1"),
             "launcher_process" => self.launcher_process = matches!(val, "on" | "true" | "yes" | "1"),
+            "settings_process" => self.settings_process = matches!(val, "on" | "true" | "yes" | "1"),
             "desktop_icons" => self.desktop_icons = matches!(val, "on" | "true" | "yes" | "1"),
             "bar_left" => self.bar_left = val.split_whitespace().map(String::from).collect(),
             "bar_center" => self.bar_center = val.split_whitespace().map(String::from).collect(),

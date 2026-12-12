@@ -554,7 +554,7 @@ pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
             state.bar_dirty = true;
         }
         let off = state.fx.panel_offset();
-        if let Some(menu) = state.menu.as_ref() {
+        if let Some(menu) = state.menu.as_ref().filter(|m| !m.remote) {
             // 2x text on a big screen; the panel takes most of it, like the old dmenu setup
             let ms = if geo.size.h >= 900 { scale * 2 } else { scale };
             let lh = fch * ms;
@@ -584,119 +584,7 @@ pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
                 let hash = hash_of(&(format!("{shown:?}{tabs:?}"), sel, &head, &count, w, h, t.name.clone(), ms));
                 let th = t.clone();
                 let buf = state.cached(key, w, h, hash, |cv| {
-                    cv.rect(0, 0, w, h, th.border_focus);
-                    cv.rect(2, 2, w - 4, h - 4, th.bg);
-                    cv.text(pad, pad, &head, th.accent, ms, w - pad);
-                    let cw = Canvas::text_width(&count, ms);
-                    cv.text(w - cw - pad, pad, &count, th.dim, ms, w);
-                    if let Some(tb) = &tabs {
-                        cv.rect(tabw, 2 * lh + pad, 1, h - 2 * lh - pad - 2, th.border_normal);
-                        for (n, l) in tb.labels.iter().enumerate().take(nrows) {
-                            let y = pad + (n as i32 + 2) * lh;
-                            let on = n == tb.active;
-                            if on {
-                                cv.rect(2, y, tabw - 2, lh, if tb.focused { th.sel_bg } else { th.bar_bg });
-                            }
-                            let fg = match (on, tb.focused) {
-                                (true, true) => th.sel_fg,
-                                (true, false) => th.accent,
-                                _ => th.dim,
-                            };
-                            cv.text(pad, y, l, fg, ms, tabw - 2);
-                        }
-                    }
-                    let x0 = if tabs.is_some() { tabw + pad } else { pad };
-                    for (n, r) in shown.iter().enumerate() {
-                        let y = pad + (n as i32 + 2) * lh;
-                        match r {
-                            super::menu::Row::Head(t) => {
-                                cv.text(x0, y, &format!("-- {t} --"), th.dim, ms, w - pad);
-                            }
-                            super::menu::Row::Check(label, on) => {
-                                if n == sel {
-                                    cv.rect(x0 - pad + 2, y, w - x0 + pad - 4, lh, th.sel_bg);
-                                }
-                                let fg = if n == sel { th.sel_fg } else { th.fg };
-                                let bx = x0 + if tabs.is_some() { 0 } else { pad };
-                                let sz = lh * 2 / 3;
-                                let by = y + (lh - sz) / 2;
-                                cv.rect(bx, by, sz, sz, fg);
-                                cv.rect(bx + 2, by + 2, sz - 4, sz - 4, if n == sel { th.sel_bg } else { th.bg });
-                                if *on {
-                                    cv.rect(bx + 4, by + 4, sz - 8, sz - 8, if n == sel { th.sel_fg } else { th.accent });
-                                }
-                                cv.text(bx + sz + pad, y, label, fg, ms, w - pad);
-                            }
-                            super::menu::Row::Slider(label, frac, text) => {
-                                if n == sel {
-                                    cv.rect(x0 - pad + 2, y, w - x0 + pad - 4, lh, th.sel_bg);
-                                }
-                                let fg = if n == sel { th.sel_fg } else { th.fg };
-                                let bx = x0 + if tabs.is_some() { 0 } else { pad };
-                                let span = w - bx - pad;
-                                let (track_x, track_w) = (bx + span * 11 / 20, span * 3 / 10);
-                                let th_h = (lh / 4).max(2);
-                                let ty = y + (lh - th_h) / 2;
-                                cv.text(bx, y, label, fg, ms, track_x - bx - pad);
-                                cv.rect(track_x, ty, track_w, th_h, th.border_normal);
-                                let fill = (track_w as f32 * frac) as i32;
-                                cv.rect(track_x, ty, fill, th_h, if n == sel { th.sel_fg } else { th.accent });
-                                let knob = (lh / 2).max(4);
-                                cv.rect(track_x + fill - knob / 2, y + (lh - knob) / 2, knob, knob, fg);
-                                cv.text(track_x + track_w + pad * 2, y, text, fg, ms, w - pad);
-                            }
-                            super::menu::Row::Color(label, c) => {
-                                if n == sel {
-                                    cv.rect(x0 - pad + 2, y, w - x0 + pad - 4, lh, th.sel_bg);
-                                }
-                                let fg = if n == sel { th.sel_fg } else { th.fg };
-                                let bx = x0 + if tabs.is_some() { 0 } else { pad };
-                                let (sw, sh) = (lh * 2, lh * 2 / 3);
-                                cv.text(bx, y, label, fg, ms, w - pad - sw - pad * 8 * ms);
-                                let sx = w - pad - sw - Canvas::text_width("#rrggbb", ms) - pad;
-                                cv.rect(sx - 1, y + (lh - sh) / 2 - 1, sw + 2, sh + 2, fg);
-                                cv.rect(sx, y + (lh - sh) / 2, sw, sh, *c);
-                                cv.text(sx + sw + pad, y, &super::theme::hex(*c), fg, ms, w);
-                            }
-                            super::menu::Row::Choice(label, value) => {
-                                if n == sel {
-                                    cv.rect(x0 - pad + 2, y, w - x0 + pad - 4, lh, th.sel_bg);
-                                }
-                                let fg = if n == sel { th.sel_fg } else { th.fg };
-                                let bx = x0 + if tabs.is_some() { 0 } else { pad };
-                                // the closed dropdown: a box with the current value and an arrow, on the right half
-                                let bw = (w - bx - pad) * 9 / 20;
-                                let box_x = w - pad - bw;
-                                cv.text(bx, y, label, fg, ms, box_x - bx - pad);
-                                cv.rect(box_x, y + 1, bw, lh - 2, fg);
-                                cv.rect(box_x + 1, y + 2, bw - 2, lh - 4, if n == sel { th.sel_bg } else { th.bg });
-                                cv.text(box_x + pad, y, value, fg, ms, box_x + bw - lh);
-                                cv.text(box_x + bw - lh + pad, y, "v", if n == sel { th.sel_fg } else { th.accent }, ms, box_x + bw);
-                            }
-                            super::menu::Row::Item(s) | super::menu::Row::Icon(s, _) => {
-                                if n == sel {
-                                    cv.rect(x0 - pad + 2, y, w - x0 + pad - 4, lh, th.sel_bg);
-                                }
-                                let fg = if n == sel {
-                                    th.sel_fg
-                                } else if tabs.as_ref().is_some_and(|t| t.focused) {
-                                    th.dim
-                                } else {
-                                    th.fg
-                                };
-                                let mut tx = x0 + if tabs.is_some() { 0 } else { pad };
-                                if let super::menu::Row::Icon(_, name) = r {
-                                    // the picture sits in the row's height; an icon without a PNG leaves its space empty so labels line up
-                                    let side = (lh - 2).max(8) as usize;
-                                    if let Some(img) = super::icons::load(name, side) {
-                                        cv.blit(tx, y + 1, &img);
-                                    }
-                                    tx += side as i32 + pad;
-                                }
-                                cv.text(tx, y, s, fg, ms, w - pad);
-                            }
-                        }
-                    }
+                    super::setproc::draw_menu(cv, &th, &super::setproc::Draw { shown: &shown, tabs: tabs.as_ref(), sel, head: &head, count: &count, w, h, pad, ms, lh, tabw, nrows });
                 });
                 // slides down from above and fades up as the spring settles
                 let slide = (off * 40.0 * ms as f32) as i32;

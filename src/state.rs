@@ -112,6 +112,7 @@ pub struct Desktop {
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
     pub desksup: crate::components::deskproc::Supervisor,
+    pub setsup: crate::components::setproc::Supervisor,
     /// the login panel, while it covers the desktop
     pub login: Option<crate::components::qlogin::Login>,
     /// `ctl set KEY VALUE` without `-s`: values in force that the config files do not hold (gone at the next reload)
@@ -246,6 +247,7 @@ impl Desktop {
             barsup: Default::default(),
             launchsup: Default::default(),
             desksup: Default::default(),
+            setsup: Default::default(),
             login: None,
             runtime_set: Vec::new(),
             known: Default::default(),

@@ -234,7 +234,7 @@ pub struct Level {
 }
 
 /// The left column of the settings panel.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Tabs {
     pub labels: Vec<String>,
     pub active: usize,
@@ -268,6 +268,8 @@ pub struct Menu {
     pub marks: Vec<usize>,
     /// the level (depth and id) the marks belong to; marks of another level do not count
     pub marks_for: Option<(usize, Id)>,
+    /// drawn and typed into by the settings program (`settings_process`), not by the desktop
+    pub remote: bool,
 }
 
 impl Entry {
@@ -744,7 +746,8 @@ impl Desktop {
         if id == Id::Notes {
             self.notes.mark_seen();
         }
-        self.menu = Some(Menu { stack, ..Menu::default() });
+        let remote = self.settings_wants(id) && self.settings_spawn();
+        self.menu = Some(Menu { stack, remote, ..Menu::default() });
         if id == Id::Root {
             self.root_sel_first_entry();
         }
@@ -958,6 +961,38 @@ impl Desktop {
             "close" => {
                 self.menu = None;
                 return "ok".into();
+            }
+            // what the settings program draws, and what its mouse says: a tab, or a drawn row
+            "view" => return self.menu_view(),
+            "tab" => {
+                let Ok(n) = rest.trim().parse::<usize>() else { return "error: menu tab N".into() };
+                let Some(menu) = self.menu.as_mut() else { return "error: menu is not open".into() };
+                while menu.stack.len() > 1 && menu.level().id != Id::Settings {
+                    menu.stack.pop();
+                }
+                if menu.level().id != Id::Settings {
+                    return "error: this menu has no tabs".into();
+                }
+                menu.query.clear();
+                menu.sel = n.min(menu.level().items.len().saturating_sub(1));
+                return self.menu_enter();
+            }
+            "pick" => {
+                let Ok(n) = rest.trim().parse::<usize>() else { return "error: menu pick N".into() };
+                let Some(menu) = self.menu.as_mut() else { return "error: menu is not open".into() };
+                // the cursor is on the tabs: the right side shows a preview, a click on it goes in
+                if menu.tabs().is_some_and(|t| t.focused) {
+                    return self.menu_cmd("key right");
+                }
+                match menu.row_map().get(n) {
+                    Some(Some(at)) => menu.sel = *at,
+                    _ => return "ok".into(),
+                }
+                if matches!(self.menu_selected().map(|e| e.act), Some(Act::Toggle { .. })) {
+                    self.menu_control(0);
+                    return "ok".into();
+                }
+                return self.menu_enter();
             }
             "launch" | "run" => {
                 // a toggle, so the same key that opened the launcher closes it

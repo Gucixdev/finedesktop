@@ -74,7 +74,7 @@ impl Desktop {
                     time,
                     |state, mods, handle| {
                         // while the menu is open it takes every key (Super+binds still work, so Super+W closes it)
-                        if state.menu.is_some() && !mods.logo {
+                        if state.menu.as_ref().is_some_and(|m| !m.remote) && !mods.logo {
                             // Releases and modifiers still reach the client: swallowing the release of Super (let go after
                             // the launcher opened) left the app thinking Super was held, and typing stopped working.
                             if event.state() != KeyState::Pressed {
