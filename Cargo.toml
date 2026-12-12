@@ -8,6 +8,9 @@ description = "Minimal keyboard-first Wayland desktop in Rust (smithay), dwl-sty
 [dependencies]
 tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
 bitflags = "2.2.1"
+# vector fonts for the scripts the bitmap font lacks (CJK, Thai ...): fontdue draws glyphs, rustybuzz places them
+fontdue = "0.9"
+rustybuzz = "0.20"
 tracing = "0.1"
 libc = "0.2.191"
 finedesktop-engine = { path = "engine" }

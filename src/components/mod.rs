@@ -4,6 +4,7 @@ pub mod compositor_winit;
 pub mod engine;
 pub mod font;
 pub mod fonts;
+pub mod vector;
 pub mod stats;
 pub mod audio;
 pub mod outputs;

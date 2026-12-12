@@ -12,11 +12,6 @@ use super::theme::Rgb;
 
 const PSF: &[u8] = include_bytes!("../.finedesktop/fonts/terminus16.psf");
 
-/// 16x16 glyphs (CJK, kana) for what the font itself lacks: `CODEPOINT:64 hex digits` per line, cut from GNU Unifont by contrib/make-ja16.py
-const WIDE: &str = include_str!("../.finedesktop/fonts/ja16.hex");
-/// the width in pixels of such a glyph, whatever the cell of the font
-pub const WIDE_W: i32 = 16;
-
 static CURRENT: RwLock<Option<&'static Font>> = RwLock::new(None);
 
 pub struct Font {
@@ -160,31 +155,14 @@ impl Font {
         F.get_or_init(|| Font::parse(PSF).expect("built-in font"))
     }
 
-    /// The 16x16 bitmap of `c` when this font has no glyph for it but the wide table has (Japanese).
-    fn wide(&self, c: char) -> Option<&'static [u8; 32]> {
-        if (c as u32) < 0x2E80 || self.map.contains_key(&c) {
-            return None;
-        }
-        static T: OnceLock<HashMap<char, [u8; 32]>> = OnceLock::new();
-        T.get_or_init(|| {
-            WIDE.lines()
-                .filter_map(|l| {
-                    let (cp, hex) = l.split_once(':')?;
-                    let ch = char::from_u32(u32::from_str_radix(cp, 16).ok()?)?;
-                    let mut b = [0u8; 32];
-                    for (i, o) in b.iter_mut().enumerate() {
-                        *o = u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()?;
-                    }
-                    Some((ch, b))
-                })
-                .collect()
-        })
-        .get(&c)
+    /// Whether the bitmap font has a glyph for `c`.
+    pub fn has(&self, c: char) -> bool {
+        self.map.contains_key(&c)
     }
 
-    /// Pixels `c` advances the pen at scale 1.
-    pub fn advance(&self, c: char) -> i32 {
-        if self.wide(c).is_some() { WIDE_W } else { self.w }
+    /// Size of the vector glyphs next to this font: a little under the cell, as a text font sits in its line.
+    fn vector_px(&self, scale: i32) -> f32 {
+        (self.h * scale) as f32 * 0.9
     }
 
     fn glyph(&self, c: char) -> &[u8] {
@@ -240,45 +218,90 @@ impl Canvas {
         }
     }
 
-    /// Width of `s` in pixels at integer `scale`.
+    /// Width of `s` in pixels at integer `scale`: the bitmap font's cell for what it has, the shaped width of a vector font for the rest.
     pub fn text_width(s: &str, scale: i32) -> i32 {
         let f = Font::current();
-        s.chars().map(|c| f.advance(c)).sum::<i32>() * scale
+        let mut w = 0.0f32;
+        for (vec, part) in segments(f, s) {
+            w += if vec { super::vector::shape(part, (f.h * scale) as f32, f.vector_px(scale)).width } else { (part.chars().count() as i32 * f.w * scale) as f32 };
+        }
+        w.ceil() as i32
+    }
+
+    /// Mix `c` into the pixel at (x, y) by `a` (0..=255) of coverage.
+    fn blend(&mut self, x: i32, y: i32, c: Rgb, a: u8) {
+        if x < 0 || y < 0 || x >= self.w || y >= self.h || a == 0 {
+            return;
+        }
+        let i = ((y * self.w + x) * 4) as usize;
+        for (o, v) in [(0, c[2]), (1, c[1]), (2, c[0])] {
+            self.px[i + o] = ((self.px[i + o] as u32 * (255 - a as u32) + v as u32 * a as u32) / 255) as u8;
+        }
     }
 
     /// Draw `s` with its top-left at (x, y); returns the x after the last glyph. Clipped at `max_x`.
     pub fn text(&mut self, x: i32, y: i32, s: &str, fg: Rgb, scale: i32, max_x: i32) -> i32 {
         let f = Font::current();
+        let limit = max_x.min(self.w);
         let mut cx = x;
-        for ch in s.chars() {
-            if cx + f.advance(ch) * scale > max_x.min(self.w) {
-                break;
-            }
-            if let Some(g) = f.wide(ch) {
-                let top = y + (f.h - WIDE_W) * scale / 2; // a 16-pixel glyph centred on the line of this font
-                for row in 0..WIDE_W {
-                    for col in 0..WIDE_W {
-                        if g[(row * 2 + col / 8) as usize] & (0x80 >> (col % 8)) != 0 {
-                            self.rect(cx + col * scale, top + row * scale, scale, scale, fg);
+        for (vec, part) in segments(f, s) {
+            if vec {
+                let px = f.vector_px(scale);
+                let run = super::vector::shape(part, (f.h * scale) as f32, px);
+                for g in &run.items {
+                    let r = super::vector::raster(g.font, g.gid, px);
+                    let (m, cov) = (&r.0, &r.1);
+                    let gx = cx + (g.x + m.xmin as f32).round() as i32;
+                    let gy = y + (g.base + g.y).round() as i32 - m.ymin - m.height as i32;
+                    if gx + m.width as i32 > limit {
+                        return cx;
+                    }
+                    for row in 0..m.height {
+                        for col in 0..m.width {
+                            self.blend(gx + col as i32, gy + row as i32, fg, cov[row * m.width + col]);
                         }
                     }
                 }
-                cx += WIDE_W * scale;
+                cx += run.width.ceil() as i32;
                 continue;
             }
-            let g = f.glyph(ch);
-            for row in 0..f.h {
-                for col in 0..f.w {
-                    let byte = g[row as usize * f.row_bytes + (col / 8) as usize];
-                    if byte & (0x80 >> (col % 8)) != 0 {
-                        self.rect(cx + col * scale, y + row * scale, scale, scale, fg);
+            for ch in part.chars() {
+                if cx + f.w * scale > limit {
+                    return cx;
+                }
+                let g = f.glyph(ch);
+                for row in 0..f.h {
+                    for col in 0..f.w {
+                        let byte = g[row as usize * f.row_bytes + (col / 8) as usize];
+                        if byte & (0x80 >> (col % 8)) != 0 {
+                            self.rect(cx + col * scale, y + row * scale, scale, scale, fg);
+                        }
                     }
                 }
+                cx += f.w * scale;
             }
-            cx += f.w * scale;
         }
         cx
     }
+}
+
+/// `s` cut into stretches: (false, the bitmap font draws it) and (true, a vector font has glyphs the bitmap font lacks).
+fn segments<'a>(f: &Font, s: &'a str) -> Vec<(bool, &'a str)> {
+    let mut v: Vec<(bool, &str)> = Vec::new();
+    let mut start = 0;
+    let mut cur = false;
+    for (i, c) in s.char_indices() {
+        let vec = !f.has(c) && super::vector::font_for(c).is_some();
+        if i > start && vec != cur {
+            v.push((cur, &s[start..i]));
+            start = i;
+        }
+        cur = vec;
+    }
+    if start < s.len() {
+        v.push((cur, &s[start..]));
+    }
+    v
 }
 
 #[cfg(test)]
@@ -286,23 +309,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn japanese_comes_from_the_wide_table_and_latin_from_the_font() {
+    fn text_with_and_without_vector_glyphs_is_cut_into_stretches() {
         let f = Font::builtin();
-        assert_eq!(f.advance('a'), 8);
-        assert_eq!(f.advance('日'), WIDE_W);
-        assert_eq!(f.advance('あ'), WIDE_W);
-        assert_eq!(Canvas::text_width("a日", 1), 8 + 16);
-        let mut c = Canvas::new(40, 16, [0, 0, 0]);
-        c.text(0, 0, "日", [255, 255, 255], 1, 40);
-        assert!(c.px.chunks(4).any(|p| p[0] == 255), "the glyph is drawn");
+        assert_eq!(segments(f, "abc"), vec![(false, "abc")]);
+        assert_eq!(segments(f, ""), Vec::<(bool, &str)>::new());
+        assert_eq!(Canvas::text_width("abc", 2), 3 * 8 * 2);
+        // with a CJK font installed the stretch is vector; without one it stays bitmap ('?'), either way it is one run
+        let v = segments(f, "ab日本cd");
+        assert_eq!(v.iter().map(|x| x.1).collect::<String>(), "ab日本cd");
+        if super::super::vector::font_for('日').is_some() {
+            assert_eq!(v, vec![(false, "ab"), (true, "日本"), (false, "cd")]);
+            let mut c = Canvas::new(40, 16, [0, 0, 0]);
+            c.text(0, 0, "日", [255, 255, 255], 1, 40);
+            assert!(c.px.chunks(4).any(|p| p[0] > 128), "the glyph is drawn");
+        }
     }
 
+    /// `FD_FONT_SAMPLE=out.ppm cargo test dump_a_sample -- --ignored`: a picture of mixed bitmap and vector text to look at.
     #[test]
-    fn every_character_of_the_japanese_catalog_can_be_drawn() {
-        let f = Font::builtin();
-        for c in include_str!("../../po/ja.po").chars().filter(|c| !c.is_ascii() && *c != '\t' && *c != '\n') {
-            assert!(f.map.contains_key(&c) || f.wide(c).is_some(), "no glyph for {c} U+{:04X}", c as u32);
+    #[ignore]
+    fn dump_a_sample() {
+        let Ok(path) = std::env::var("FD_FONT_SAMPLE") else { return };
+        let mut c = Canvas::new(420, 120, [16, 24, 16]);
+        for (i, line) in ["Settings  Ustawienia  Ajustes", "設定  ディスプレイ  壁紙  電源オフ", "ภาษาไทย  การตั้งค่า  กิ้ง", "한국어 설정  中文设置"].iter().enumerate() {
+            c.text(8, 4 + i as i32 * 28, line, [200, 255, 200], 1, 420);
         }
+        let mut out = format!("P6\n{} {}\n255\n", c.w, c.h).into_bytes();
+        for p in c.px.chunks(4) {
+            out.extend_from_slice(&[p[2], p[1], p[0]]);
+        }
+        std::fs::write(path, out).unwrap();
     }
 
     #[test]
