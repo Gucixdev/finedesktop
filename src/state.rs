@@ -104,6 +104,7 @@ pub struct Desktop {
     pub bar_dirty: bool,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
+    pub launchsup: crate::components::launchproc::Supervisor,
     /// the login panel, while it covers the desktop
     pub login: Option<crate::components::qlogin::Login>,
     /// `ctl set KEY VALUE` without `-s`: values in force that the config files do not hold (gone at the next reload)
@@ -231,6 +232,7 @@ impl Desktop {
             input_devices: Vec::new(),
             bar_dirty: true,
             barsup: Default::default(),
+            launchsup: Default::default(),
             login: None,
             runtime_set: Vec::new(),
             known: Default::default(),

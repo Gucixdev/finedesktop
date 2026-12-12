@@ -23,6 +23,7 @@ pub mod welcome;
 pub mod capture;
 pub mod log;
 pub mod launcher;
+pub mod launchproc;
 pub mod anim;
 pub mod fx;
 pub mod security;

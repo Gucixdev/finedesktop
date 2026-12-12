@@ -175,6 +175,8 @@ pub struct Config {
     pub segments: Vec<Segment>,
     /// the status bar is its own program (`finedesktop bar`), not drawn by the compositor
     pub bar_process: bool,
+    /// Super+W starts `finedesktop launcher` instead of opening the menu panel
+    pub launcher_process: bool,
     /// seconds between bar refreshes (clock, cpu, ram ...)
     pub bar_interval: u64,
     /// strftime formats of the `date` and `clock`/`time` bar widgets (`%H:%M` = no seconds)
@@ -265,6 +267,7 @@ impl Default for Config {
             bar_right: vec!["cpu".into(), "ram".into(), "vol".into(), "bat".into(), "clock".into()],
             segments: Vec::new(),
             bar_process: true,
+            launcher_process: false,
             bar_interval: 1,
             clock_format: "%H:%M:%S".into(),
             date_format: "%Y-%m-%d".into(),
@@ -474,6 +477,7 @@ impl Config {
                 _ => return Err(format!("bar = top|bottom|off, got {val:?}")),
             },
             "bar_process" => self.bar_process = matches!(val, "on" | "true" | "yes" | "1"),
+            "launcher_process" => self.launcher_process = matches!(val, "on" | "true" | "yes" | "1"),
             "bar_left" => self.bar_left = val.split_whitespace().map(String::from).collect(),
             "bar_center" => self.bar_center = val.split_whitespace().map(String::from).collect(),
             "bar_right" => self.bar_right = val.split_whitespace().map(String::from).collect(),

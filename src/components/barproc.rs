@@ -43,7 +43,7 @@ const GIVE_UP: u32 = 3;
 
 /// Everything the bar program cannot know by itself.
 #[derive(Debug, Default, PartialEq)]
-struct View {
+pub(super) struct View {
     height: i32,
     vol: Option<(u32, bool)>,
     mic: Option<(u32, bool)>,
@@ -63,6 +63,8 @@ fn encode(c: &Config, v: &View) -> String {
         format!("bar = {pos}"),
         format!("font = {}", c.font),
         format!("font_scale = {}", c.font_scale),
+        // the launcher program starts terminal applications with it
+        format!("terminal = {}", c.terminal),
         format!("bar_left = {}", c.bar_left.join(" ")),
         format!("bar_center = {}", c.bar_center.join(" ")),
         format!("bar_right = {}", c.bar_right.join(" ")),
@@ -98,7 +100,7 @@ fn encode(c: &Config, v: &View) -> String {
 }
 
 /// The other end of `encode`. Lines it does not know are skipped, so an older bar can talk to a newer compositor.
-fn decode(text: &str) -> (Config, View) {
+pub(super) fn decode(text: &str) -> (Config, View) {
     let mut c = Config::default();
     let mut v = View::default();
     let (mut note, mut dnd) = (None, None);

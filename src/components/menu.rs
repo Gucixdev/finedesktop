@@ -414,10 +414,10 @@ fn script_entries() -> Vec<Entry> {
 }
 
 /// The launcher's power section: the `ctl session` verbs.
-const POWER: [&str; 6] = ["lock", "logout", "suspend", "hibernate", "reboot", "poweroff"];
+pub(super) const POWER: [&str; 6] = ["lock", "logout", "suspend", "hibernate", "reboot", "poweroff"];
 
 /// The launcher's backup section: executables in `<config dir>/backup/` (a script per backup job).
-fn backup_entries() -> Vec<Entry> {
+pub(super) fn backup_entries() -> Vec<Entry> {
     let mut v = dir_entries("backup", "backup: ");
     if v.is_empty() {
         v.push(e("backup: put executables in <config dir>/backup/", Act::Nop));
@@ -952,6 +952,8 @@ impl Desktop {
                 // a toggle, so the same key that opened the launcher closes it
                 if self.menu.is_some() {
                     self.menu = None;
+                } else if self.config.launcher_process {
+                    return self.launcher_toggle();
                 } else {
                     self.menu_launch();
                 }
@@ -1347,7 +1349,7 @@ impl Desktop {
 
 /// Files under $HOME whose name contains `q` (3+ characters), found by `fd` (hidden files and .gitignore'd build output
 /// skipped, links followed, depth 6, 0.3 s at most): an `xdg-open` entry each, at most 15. No fd: nothing.
-fn file_hits(q: &str) -> Vec<Entry> {
+pub(super) fn file_hits(q: &str) -> Vec<Entry> {
     if q.chars().count() < 3 || q.contains(char::is_whitespace) {
         return Vec::new();
     }

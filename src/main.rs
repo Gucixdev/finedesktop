@@ -31,6 +31,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().map(String::as_str) == Some("bar") {
         std::process::exit(components::barproc::run());
     }
+    // the launcher, as its own program; Super+W starts it
+    if args.first().map(String::as_str) == Some("launcher") {
+        std::process::exit(components::launchproc::run());
+    }
     // busybox style: `fd-notify hi` is `finedesktop ctl notify hi` (see the `links` script), so each thing is its own command
     let exe = std::env::args().next().map(|a| std::path::Path::new(&a).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).unwrap_or_default();
     if let Some(cmd) = exe.strip_prefix("fd-") {
