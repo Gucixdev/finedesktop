@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn every_character_of_the_japanese_catalog_can_be_drawn() {
         let f = Font::builtin();
-        for c in include_str!("../i18n/ja.tsv").chars().filter(|c| !c.is_ascii() && *c != '\t' && *c != '\n') {
+        for c in include_str!("../../po/ja.po").chars().filter(|c| !c.is_ascii() && *c != '\t' && *c != '\n') {
             assert!(f.map.contains_key(&c) || f.wide(c).is_some(), "no glyph for {c} U+{:04X}", c as u32);
         }
     }

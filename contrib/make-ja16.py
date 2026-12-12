@@ -3,7 +3,7 @@
 
 usage: contrib/make-ja16.py unifont_jp-X.hex > src/.finedesktop/fonts/ja16.hex
 
-Kept: every kana, the CJK punctuation and fullwidth forms, and each character that src/i18n/ja.tsv uses.
+Kept: every kana, the CJK punctuation and fullwidth forms, and each character that po/ja.po uses.
 Unifont is GPL-2.0-or-later with the font embedding exception and also under the SIL OFL 1.1; the subset
 is a font file, not code, and is credited in README.md.
 """
@@ -11,10 +11,9 @@ import sys
 
 root = __file__.rsplit("/contrib/", 1)[0] if "/contrib/" in __file__ else "."
 need = set()
-for line in open(f"{root}/src/i18n/ja.tsv", encoding="utf-8"):
-    if line.startswith("#") or "\t" not in line:
-        continue
-    need.update(ord(c) for c in line.split("\t", 1)[1])
+for line in open(f"{root}/po/ja.po", encoding="utf-8"):
+    if line.startswith("msgstr") or line.startswith('"'):
+        need.update(ord(c) for c in line)
 keep = set(range(0x3000, 0x3100)) | set(range(0xFF01, 0xFF5F))
 want = {c for c in need if c > 0x7F} | keep
 out, got = [], set()

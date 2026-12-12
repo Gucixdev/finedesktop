@@ -1,0 +1,608 @@
+# finedesktop interface text, ja. msgid is the English text of the menus; a {} is a part that changes
+# (a screen name, a number): the same {}s must be in msgstr. Edit with Poedit, Lokalize or a text editor;
+# `msgfmt --check -o /dev/null FILE` checks the syntax.
+msgid ""
+msgstr ""
+"Project-Id-Version: finedesktop\n"
+"Language: ja\n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Menu"
+msgstr "メニュー"
+
+msgid "Apps"
+msgstr "アプリ"
+
+msgid "All"
+msgstr "すべて"
+
+msgid "Run"
+msgstr "実行"
+
+msgid "Games"
+msgstr "ゲーム"
+
+msgid "Scripts"
+msgstr "スクリプト"
+
+msgid "Clipboard"
+msgstr "クリップボード"
+
+msgid "Calculator"
+msgstr "電卓"
+
+msgid "Settings"
+msgstr "設定"
+
+msgid "Power"
+msgstr "電源"
+
+msgid "General"
+msgstr "一般"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "Trash"
+msgstr "ごみ箱"
+
+msgid "Config and engines"
+msgstr "設定とエンジン"
+
+msgid "Preferred apps"
+msgstr "既定のアプリ"
+
+msgid "Theme"
+msgstr "テーマ"
+
+msgid "Mode"
+msgstr "モード"
+
+msgid "Layout"
+msgstr "レイアウト"
+
+msgid "Window layout"
+msgstr "ウィンドウ配置"
+
+msgid "Fonts"
+msgstr "フォント"
+
+msgid "Bar"
+msgstr "バー"
+
+msgid "Sound"
+msgstr "サウンド"
+
+msgid "Shortcuts"
+msgstr "ショートカット"
+
+msgid "Autostart"
+msgstr "自動起動"
+
+msgid "Keyboard and mouse"
+msgstr "キーボードとマウス"
+
+msgid "Screens"
+msgstr "ディスプレイ"
+
+msgid "Wallpaper"
+msgstr "壁紙"
+
+msgid "Devices"
+msgstr "デバイス"
+
+msgid "Devices: speakers, microphones, cameras, brightness"
+msgstr "デバイス: スピーカー、マイク、カメラ、明るさ"
+
+msgid "Drivers"
+msgstr "ドライバ"
+
+msgid "Updates"
+msgstr "アップデート"
+
+msgid "Cleanup"
+msgstr "クリーンアップ"
+
+msgid "Disk cleanup"
+msgstr "ディスク整理"
+
+msgid "Create theme"
+msgstr "テーマを作成"
+
+msgid "Color"
+msgstr "色"
+
+msgid "Import theme"
+msgstr "テーマを取り込む"
+
+msgid "Look"
+msgstr "外観"
+
+msgid "Input"
+msgstr "入力"
+
+msgid "Hardware"
+msgstr "ハードウェア"
+
+msgid "System"
+msgstr "システム"
+
+msgid "Search"
+msgstr "検索"
+
+msgid "Choose"
+msgstr "選択"
+
+msgid "open: {}"
+msgstr "開く: {}"
+
+msgid "Commands"
+msgstr "コマンド"
+
+msgid "type an expression, Enter copies the result"
+msgstr "式を入力、Enterで結果をコピー"
+
+msgid "Reload config"
+msgstr "設定を再読み込み"
+
+msgid "Reload engines"
+msgstr "エンジンを再読み込み"
+
+msgid "Edit config"
+msgstr "設定を編集"
+
+msgid "what opens each file type"
+msgstr "ファイル形式ごとの開き方"
+
+msgid "light / dark"
+msgstr "ライト / ダーク"
+
+msgid "Toggle light / dark"
+msgstr "ライト/ダークを切り替え"
+
+msgid "custom"
+msgstr "カスタム"
+
+msgid "Create theme (colors from a palette)"
+msgstr "テーマを作成(パレットから色を選ぶ)"
+
+msgid "Import theme from a file"
+msgstr "ファイルからテーマを取り込む"
+
+msgid "space toggles, left/right arrows move the slider"
+msgstr "スペースで切り替え、左右キーでスライダーを動かす"
+
+msgid "Focus follows mouse"
+msgstr "フォーカスはマウスに追従"
+
+msgid "Mouse follows focus"
+msgstr "マウスはフォーカスに追従"
+
+msgid "Restore apps after a restart"
+msgstr "再起動後にアプリを復元"
+
+msgid "Bar widgets"
+msgstr "バーのウィジェット"
+
+msgid "Welcome panel"
+msgstr "ウェルカムパネル"
+
+msgid "Menu stays open after launching (Esc closes it)"
+msgstr "起動後もメニューを開いたままにする(Escで閉じる)"
+
+msgid "Rounded screen corners"
+msgstr "画面の角を丸くする"
+
+msgid "Corner radius (px)"
+msgstr "角の半径(px)"
+
+msgid "animations"
+msgstr "アニメーション"
+
+msgid "Animations"
+msgstr "アニメーション"
+
+msgid "Animation speed (1 = default)"
+msgstr "アニメーション速度(1=標準)"
+
+msgid "Bounce (0 = no overshoot)"
+msgstr "弾み(0=なし)"
+
+msgid "windows"
+msgstr "ウィンドウ"
+
+msgid "Gap between windows"
+msgstr "ウィンドウの間隔"
+
+msgid "Border"
+msgstr "枠線"
+
+msgid "Master window width"
+msgstr "マスターウィンドウの幅"
+
+msgid "Master windows"
+msgstr "マスターウィンドウの数"
+
+msgid "system"
+msgstr "システム"
+
+msgid "No waiting for vblank (tearing, DRM only)"
+msgstr "vblankを待たない(ティアリング、DRMのみ)"
+
+msgid "Workspaces (more at once, fewer after a restart)"
+msgstr "ワークスペース(増やすのは即時、減らすのは再起動後)"
+
+msgid "Low battery warning (%)"
+msgstr "バッテリー低下の警告(%)"
+
+msgid "look"
+msgstr "外観"
+
+msgid "Font scale"
+msgstr "フォント倍率"
+
+msgid "Bar refresh (s)"
+msgstr "バーの更新間隔(秒)"
+
+msgid "global font: bar, menu, titles and terminal (when fontconfig knows it)"
+msgstr "全体のフォント: バー、メニュー、タイトル、ターミナル(fontconfigが認識する場合)"
+
+msgid "size"
+msgstr "サイズ"
+
+msgid "Files"
+msgstr "ファイル"
+
+msgid "syntax error"
+msgstr "構文エラー"
+
+msgid "runs in a terminal; the system asks for the password itself"
+msgstr "ターミナルで実行。パスワードはシステムが尋ねます"
+
+msgid "Check for updates ({})"
+msgstr "アップデートを確認({})"
+
+msgid "Update the system ({})"
+msgstr "システムを更新({})"
+
+msgid "No package manager found (xbps, pacman, apt, dnf, zypper, apk)"
+msgstr "パッケージマネージャが見つかりません(xbps、pacman、apt、dnf、zypper、apk)"
+
+msgid "Update Flatpaks"
+msgstr "Flatpakを更新"
+
+msgid "Update Rust (rustup)"
+msgstr "Rustを更新(rustup)"
+
+msgid "cleaner shows what will go and asks once; nothing is deleted before you confirm"
+msgstr "cleanerは消えるものを表示して一度だけ確認します。確認前には何も削除されません"
+
+msgid "Find unneeded files and tidy up (cleaner)"
+msgstr "不要なファイルを探して整理(cleaner)"
+
+msgid "What takes up space: ~ (du, the 15 largest)"
+msgstr "容量を使っているもの: ~(du、上位15件)"
+
+msgid "cleaner is not installed (Gucixdev/bash: src/cleaner); add it to PATH"
+msgstr "cleanerがインストールされていません(Gucixdev/bash: src/cleaner)。PATHに追加してください"
+
+msgid "Blueman is not installed (blueman-manager is not in PATH)"
+msgstr "Bluemanがインストールされていません(blueman-managerがPATHにありません)"
+
+msgid "Blueman panels open as windows"
+msgstr "Bluemanのパネルはウィンドウで開きます"
+
+msgid "colors: Enter picks a color (sliders or a typed #rrggbb), the change shows at once"
+msgstr "色: Enterで色を選択(スライダーまたは#rrggbbを入力)、変更はすぐに反映されます"
+
+msgid "save: type a name, Enter saves (Esc discards the changes)"
+msgstr "保存: 名前を入力してEnterで保存(Escで変更を破棄)"
+
+msgid "Save as: {}"
+msgstr "名前を付けて保存: {}"
+
+msgid "name: letters, digits, - and _ (up to 32 characters)"
+msgstr "名前: 英数字と - と _(32文字まで)"
+
+msgid "no theme being edited"
+msgstr "編集中のテーマがありません"
+
+msgid "Hue"
+msgstr "色相"
+
+msgid "Saturation"
+msgstr "彩度"
+
+msgid "Brightness"
+msgstr "明るさ"
+
+msgid "or type a code"
+msgstr "またはコードを入力"
+
+msgid "Set {}"
+msgstr "{}を設定"
+
+msgid "type #rrggbb and press Enter"
+msgstr "#rrggbbを入力してEnter"
+
+msgid "type the path of a theme file and press Enter, or pick one that was found"
+msgstr "テーマファイルのパスを入力してEnter、または見つかったものを選択"
+
+msgid "Import: {}"
+msgstr "取り込み: {}"
+
+msgid "found (*.theme in ~, ~/Downloads, the config folder)"
+msgstr "見つかったもの(~、~/Downloads、設定フォルダ内の*.theme)"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Clock"
+msgstr "時計"
+
+msgid "Date"
+msgstr "日付"
+
+msgid "items"
+msgstr "項目"
+
+msgid "Statistics: cpu gpu ram vram swap disks (color from 60% and 90%)"
+msgstr "統計: cpu gpu ram vram swap ディスク(60%と90%から色が変わる)"
+
+msgid "keyboard"
+msgstr "キーボード"
+
+msgid "key repeat"
+msgstr "キーリピート"
+
+msgid "mouse and touchpad (new settings apply at once to connected devices)"
+msgstr "マウスとタッチパッド(新しい設定は接続中のデバイスに即時反映されます)"
+
+msgid "Natural scrolling"
+msgstr "ナチュラルスクロール"
+
+msgid "Tap to click (touchpad)"
+msgstr "タップでクリック(タッチパッド)"
+
+msgid "mouse and touchpad: more"
+msgstr "マウスとタッチパッド: その他"
+
+msgid "Acceleration"
+msgstr "加速"
+
+msgid "Left-handed mouse (swapped buttons)"
+msgstr "左利き用マウス(ボタン入れ替え)"
+
+msgid "Middle button from two at once"
+msgstr "2つ同時押しで中ボタン"
+
+msgid "Touchpad: off while typing"
+msgstr "タッチパッド: 入力中は無効"
+
+msgid "changes apply after `finedesktop ctl session restart` (saved in the config)"
+msgstr "変更は`finedesktop ctl session restart`の後に反映されます(設定に保存済み)"
+
+msgid "{}: {}x{}@{}  position {},{}"
+msgstr "{}: {}x{}@{}  位置 {},{}"
+
+msgid "{}: resolution and refresh rate"
+msgstr "{}: 解像度とリフレッシュレート"
+
+msgid "right of {}"
+msgstr "{}の右"
+
+msgid "left of {}"
+msgstr "{}の左"
+
+msgid "above {}"
+msgstr "{}の上"
+
+msgid "below {}"
+msgstr "{}の下"
+
+msgid "{}: position"
+msgstr "{}: 位置"
+
+msgid "Turn off {}"
+msgstr "{}をオフにする"
+
+msgid "Turn on {}"
+msgstr "{}をオンにする"
+
+msgid "advanced (DRM; screen changes apply after a session restart, FPS and tearing at once)"
+msgstr "詳細(DRM。画面の変更はセッション再起動後、FPSとティアリングは即時)"
+
+msgid "{}: variable refresh rate (VRR)"
+msgstr "{}: 可変リフレッシュレート(VRR)"
+
+msgid "on (FreeSync / G-Sync, when the screen supports it)"
+msgstr "オン(FreeSync / G-Sync、ディスプレイが対応している場合)"
+
+msgid "on"
+msgstr "オン"
+
+msgid "off"
+msgstr "オフ"
+
+msgid "as the driver has it"
+msgstr "ドライバの設定のまま"
+
+msgid "Frame limit (FPS): 0 = every refresh"
+msgstr "フレーム制限(FPS): 0=毎リフレッシュ"
+
+msgid "No waiting for vblank (tearing, lower latency)"
+msgstr "vblankを待たない(ティアリング、低遅延)"
+
+msgid "sound: left/right volume, Enter mutes"
+msgstr "サウンド: 左右で音量、Enterでミュート"
+
+msgid "Mute {}"
+msgstr "{}をミュート"
+
+msgid "{}: no device"
+msgstr "{}: デバイスなし"
+
+msgid "Screen brightness"
+msgstr "画面の明るさ"
+
+msgid "Screen brightness: no backlight the system can control (monitor: its own buttons or ddcutil)"
+msgstr "画面の明るさ: システムから制御できるバックライトがありません(モニター: 本体ボタンまたはddcutil)"
+
+msgid "wallpaper: the choice is saved in the config (wallpaper = PATH)"
+msgstr "壁紙: 選択は設定に保存されます(wallpaper = パス)"
+
+msgid "the wallpaper needs swaybg (xbps-install swaybg / pacman -S swaybg)"
+msgstr "壁紙にはswaybgが必要です(xbps-install swaybg / pacman -S swaybg)"
+
+msgid "Fit"
+msgstr "フィット"
+
+msgid "fill (crop)"
+msgstr "塗りつぶし(切り取り)"
+
+msgid "fit (with bars)"
+msgstr "フィット(余白あり)"
+
+msgid "stretch"
+msgstr "引き伸ばし"
+
+msgid "center"
+msgstr "中央"
+
+msgid "tile"
+msgstr "タイル"
+
+msgid "None (the theme's background color)"
+msgstr "なし(テーマの背景色)"
+
+msgid "no images in ~/Pictures, ~/Pictures/Wallpapers, ~/.local/share/backgrounds"
+msgstr "画像がありません(~/Pictures、~/Pictures/Wallpapers、~/.local/share/backgrounds)"
+
+msgid "speakers and headphones (Enter sets the default)"
+msgstr "スピーカーとヘッドホン(Enterで既定に設定)"
+
+msgid "microphones (Enter sets the default)"
+msgstr "マイク(Enterで既定に設定)"
+
+msgid "  none (PipeWire is not running or nothing is connected)"
+msgstr "  なし(PipeWireが動いていないか、何も接続されていません)"
+
+msgid "cameras (Enter shows a preview, needs mpv)"
+msgstr "カメラ(Enterでプレビュー、mpvが必要)"
+
+msgid "  no cameras"
+msgstr "  カメラなし"
+
+msgid "kernel modules: {}  PCI devices: {} (read only)"
+msgstr "カーネルモジュール: {}  PCIデバイス: {}(読み取り専用)"
+
+msgid "(system default)"
+msgstr "(システムの既定)"
+
+msgid "do not disturb: stored and logged, no bar or hook (critical ones get through)"
+msgstr "通知オフ: 保存とログのみ、バーとフックなし(緊急は通知されます)"
+
+msgid "Do not disturb"
+msgstr "通知オフ"
+
+msgid "Snooze: {} min left"
+msgstr "スヌーズ: あと{}分"
+
+msgid "Turn snooze off"
+msgstr "スヌーズを解除"
+
+msgid "no notifications (ctl notify send -a APP TEXT; programs over D-Bus: session/nottsd)"
+msgstr "通知はありません(ctl notify send -a APP テキスト。D-Busのプログラム: session/nottsd)"
+
+msgid "  turn notifications on for {}"
+msgstr "  {}の通知をオンにする"
+
+msgid "  mute {}"
+msgstr "  {}をミュート"
+
+msgid "  clear {}"
+msgstr "  {}を消去"
+
+msgid "  log of {}"
+msgstr "  {}のログ"
+
+msgid "everything"
+msgstr "すべて"
+
+msgid "Clear the whole history"
+msgstr "履歴をすべて消去"
+
+msgid "Add shortcut: {}"
+msgstr "ショートカットを追加: {}"
+
+msgid "type `mod+x, action` to add a shortcut, or a word to search; Enter on a shortcut removes it"
+msgstr "`mod+x, アクション`でショートカットを追加、単語で検索。ショートカット上でEnterを押すと削除"
+
+msgid "shortcuts"
+msgstr "ショートカット"
+
+msgid "files in the autostart folder: on = executable, space toggles"
+msgstr "自動起動フォルダのファイル: オン=実行可能、スペースで切り替え"
+
+msgid "(empty folder; put a script there)"
+msgstr "(空のフォルダ。スクリプトを置いてください)"
+
+msgid "`exec =` lines of the config (edit the config)"
+msgstr "設定の`exec =`行(設定を編集)"
+
+msgid "now"
+msgstr "今すぐ"
+
+msgid "Run everything again"
+msgstr "すべてもう一度実行"
+
+msgid "Language"
+msgstr "言語"
+
+msgid "automatic (system language)"
+msgstr "自動(システムの言語)"
+
+msgid "no scripts: put executables in <config dir>/scripts/"
+msgstr "スクリプトなし: <設定ディレクトリ>/scripts/ に実行ファイルを置いてください"
+
+msgid "backup: put executables in <config dir>/backup/"
+msgstr "バックアップ: <設定ディレクトリ>/backup/ に実行ファイルを置いてください"
+
+msgid "cliphist is not installed or empty"
+msgstr "cliphistがインストールされていないか、空です"
+
+msgid "trash is empty (ctl trash PATH)"
+msgstr "ごみ箱は空です(ctl trash パス)"
+
+msgid "top"
+msgstr "上"
+
+msgid "bottom"
+msgstr "下"
+
+msgid "lock"
+msgstr "ロック"
+
+msgid "logout"
+msgstr "ログアウト"
+
+msgid "suspend"
+msgstr "サスペンド"
+
+msgid "hibernate"
+msgstr "休止状態"
+
+msgid "reboot"
+msgstr "再起動"
+
+msgid "poweroff"
+msgstr "シャットダウン"
+
+msgid "power: {}"
+msgstr "電源: {}"
+

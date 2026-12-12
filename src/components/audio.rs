@@ -34,17 +34,17 @@ impl Desktop {
 
     /// The two sliders. `with_mute` adds the mute checkboxes (the panel); in the launcher Enter on a slider mutes.
     pub fn audio_entries(&self, with_mute: bool) -> Vec<Entry> {
-        let mut v = vec![head("dzwiek: lewo/prawo glosnosc, Enter wycisza")];
+        let mut v = vec![head("sound: left/right volume, Enter mutes")];
         for (mic, label, key, mkey) in [(false, "Glosnik", "audio_spk", "audio_spk_mute"), (true, "Mikrofon", "audio_mic", "audio_mic_mute")] {
             match self.audio_state(mic) {
                 Some((val, muted)) => {
                     let label = if muted { format!("{label} (wyciszony)") } else { label.to_string() };
                     v.push(e(&label, Act::Slide { key, min: 0.0, max: 100.0, step: 5.0, val: val as f32 }));
                     if with_mute {
-                        v.push(e(&format!("Wycisz {}", label.split(' ').next().unwrap_or("").to_lowercase()), Act::Toggle { key: mkey, on: muted }));
+                        v.push(e(&format!("Mute {}", label.split(' ').next().unwrap_or("").to_lowercase()), Act::Toggle { key: mkey, on: muted }));
                     }
                 }
-                None => v.push(e(&format!("{label}: brak urzadzenia"), Act::Nop)),
+                None => v.push(e(&format!("{label}: no device"), Act::Nop)),
             }
         }
         v

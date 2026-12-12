@@ -84,15 +84,15 @@ impl Id {
             "fonts" | "font" | "czcionki" => Id::Fonts,
             "bar" | "pasek" => Id::Bar,
             "audio" | "sound" | "dzwiek" => Id::Audio,
-            "keys" | "shortcuts" | "skroty" => Id::Keys,
+            "keys" | "shortcuts" | "shortcuts" => Id::Keys,
             "autostart" => Id::Autostart,
             "bluetooth" => Id::Bluetooth,
-            "input" | "keyboard" | "mouse" | "klawiatura" => Id::Input,
+            "input" | "keyboard" | "mouse" | "keyboard" => Id::Input,
             "screens" | "screen" | "display" | "ekrany" => Id::Screens,
             "create_theme" | "theme-new" | "newtheme" => Id::ThemeNew,
             "color" | "colour" => Id::ColorPick,
             "theme-import" | "import_theme" => Id::ThemeImport,
-            "look" | "wyglad" => Id::SetLook,
+            "look" | "look" => Id::SetLook,
             "inputs" | "wejscie" => Id::SetInput,
             "hardware" | "sprzet" => Id::SetHardware,
             "sys" | "komputer" => Id::SetSystem,
@@ -121,45 +121,45 @@ impl Id {
     fn title(self) -> &'static str {
         match self {
             Id::Root => "Menu",
-            Id::Apps => "Aplikacje",
-            Id::AllApps => "Wszystkie",
-            Id::Run => "Uruchom",
-            Id::Games => "Gry",
-            Id::Scripts => "Skrypty",
-            Id::Clip => "Schowek",
-            Id::Calc => "Kalkulator",
-            Id::Settings => "Ustawienia",
-            Id::Power => "Zasilanie",
-            Id::General => "Ogolne",
-            Id::Notes => "Powiadomienia",
-            Id::Trash => "Kosz",
-            Id::System => "Config i silniki",
-            Id::Prefer => "Preferowane aplikacje",
-            Id::Themes => "Motyw",
-            Id::Modes => "Tryb",
-            Id::Layouts => "Uklad",
-            Id::Fonts => "Czcionki",
-            Id::Bar => "Pasek",
-            Id::Audio => "Dzwiek",
-            Id::Keys => "Skroty",
+            Id::Apps => "Apps",
+            Id::AllApps => "All",
+            Id::Run => "Run",
+            Id::Games => "Games",
+            Id::Scripts => "Scripts",
+            Id::Clip => "Clipboard",
+            Id::Calc => "Calculator",
+            Id::Settings => "Settings",
+            Id::Power => "Power",
+            Id::General => "General",
+            Id::Notes => "Notifications",
+            Id::Trash => "Trash",
+            Id::System => "Config and engines",
+            Id::Prefer => "Preferred apps",
+            Id::Themes => "Theme",
+            Id::Modes => "Mode",
+            Id::Layouts => "Layout",
+            Id::Fonts => "Fonts",
+            Id::Bar => "Bar",
+            Id::Audio => "Sound",
+            Id::Keys => "Shortcuts",
             Id::Autostart => "Autostart",
             Id::Bluetooth => "Bluetooth",
-            Id::Input => "Klawiatura i mysz",
-            Id::Screens => "Ekrany",
-            Id::Wallpaper => "Tapeta",
-            Id::Devices => "Urzadzenia",
-            Id::Drivers => "Sterowniki",
-            Id::Update => "Aktualizacje",
-            Id::Cleaner => "Czyszczenie",
-            Id::ThemeNew => "Utworz motyw",
-            Id::ColorPick => "Kolor",
-            Id::ThemeImport => "Importuj motyw",
-            Id::SetLook => "Wyglad",
-            Id::SetInput => "Wejscie",
-            Id::SetHardware => "Sprzet",
+            Id::Input => "Keyboard and mouse",
+            Id::Screens => "Screens",
+            Id::Wallpaper => "Wallpaper",
+            Id::Devices => "Devices",
+            Id::Drivers => "Drivers",
+            Id::Update => "Updates",
+            Id::Cleaner => "Cleanup",
+            Id::ThemeNew => "Create theme",
+            Id::ColorPick => "Color",
+            Id::ThemeImport => "Import theme",
+            Id::SetLook => "Look",
+            Id::SetInput => "Input",
+            Id::SetHardware => "Hardware",
             Id::SetSystem => "System",
-            Id::Find => "Szukaj",
-            Id::Pick => "Wybierz",
+            Id::Find => "Search",
+            Id::Pick => "Choose",
         }
     }
 }
@@ -445,17 +445,17 @@ impl Desktop {
                 // the two sound sliders sit on top of the launcher
                 let mut v = self.audio_entries(false);
                 v.extend([
-                    e("Aplikacje", Act::Open(Id::Apps)),
-                    e("Schowek", Act::Open(Id::Clip)),
-                    e("Kalkulator", Act::Open(Id::Calc)),
-                    e("Zasilanie", Act::Open(Id::Power)),
-                    e("Ustawienia", Act::Open(Id::Settings)),
+                    e("Apps", Act::Open(Id::Apps)),
+                    e("Clipboard", Act::Open(Id::Clip)),
+                    e("Calculator", Act::Open(Id::Calc)),
+                    e("Power", Act::Open(Id::Power)),
+                    e("Settings", Act::Open(Id::Settings)),
                 ]);
                 v
             }
             Id::Apps | Id::AllApps => {
-                let mut v = grouped(&[("Flatpak", is_flatpak), ("Natywne", is_native), ("Terminal", is_terminal), ("Gry", is_game)]);
-                for (title, mut part) in [("Skrypty", dir_entries("scripts", "")), ("AppImage", appimage_entries())] {
+                let mut v = grouped(&[("Flatpak", is_flatpak), ("Natywne", is_native), ("Terminal", is_terminal), ("Games", is_game)]);
+                for (title, mut part) in [("Scripts", dir_entries("scripts", "")), ("AppImage", appimage_entries())] {
                     if !part.is_empty() {
                         v.push(head(title));
                         v.append(&mut part);
@@ -465,36 +465,36 @@ impl Desktop {
             }
             Id::Games => grouped(&[("Natywne", is_game_native), ("Flatpak", is_game_flatpak)]),
             Id::Run => {
-                let mut v = grouped(&[("Aplikacje", any_app)]);
-                v.push(head("Zasilanie"));
+                let mut v = grouped(&[("Apps", any_app)]);
+                v.push(head("Power"));
                 v.extend(POWER.iter().map(|s| e(&format!("power: {s}"), Act::Ctl(format!("session {s}")))));
                 v.push(head("Backup"));
                 v.extend(backup_entries());
                 // the launcher opens at once: panels that run lspci / wpctl to be built stay out, their `otworz:` row is enough
-                v.push(head("Ustawienia"));
+                v.push(head("Settings"));
                 let quick: Vec<Id> = FIND_PANELS.iter().copied().filter(|p| !matches!(p, Id::Devices | Id::Drivers | Id::Audio)).collect();
                 v.extend(self.find_in(&quick));
                 for id in [Id::Audio, Id::Devices, Id::Drivers] {
-                    v.push(e(&format!("otworz: {}", id.title()), Act::Open(id)));
+                    v.push(e(&format!("open: {}", id.title()), Act::Open(id)));
                 }
-                v.push(head("Polecenia"));
+                v.push(head("Commands"));
                 v.extend(super::launcher::commands().into_iter().map(|c| Entry { icon: None, label: c.clone(), act: Act::Run { cmd: c, terminal: false } }));
                 v
             }
             Id::Scripts => script_entries(),
             Id::Clip => clip_entries(),
-            Id::Calc => vec![e("wpisz wyrazenie, Enter kopiuje wynik", Act::Nop)],
+            Id::Calc => vec![e("type an expression, Enter copies the result", Act::Nop)],
             // the tabs of the settings panel, drawn down the left side
             Id::Settings => vec![
-                e("Wyglad", Act::Open(Id::SetLook)),
-                e("Wejscie", Act::Open(Id::SetInput)),
-                e("Sprzet", Act::Open(Id::SetHardware)),
+                e("Look", Act::Open(Id::SetLook)),
+                e("Input", Act::Open(Id::SetInput)),
+                e("Hardware", Act::Open(Id::SetHardware)),
                 e("System", Act::Open(Id::SetSystem)),
             ],
-            Id::SetLook => group(&[("Motyw", Id::Themes), ("Tryb", Id::Modes), ("Uklad okien", Id::Layouts), ("Czcionki", Id::Fonts), ("Pasek", Id::Bar), ("Tapeta", Id::Wallpaper)]),
-            Id::SetInput => group(&[("Klawiatura i mysz", Id::Input), ("Skroty", Id::Keys)]),
-            Id::SetHardware => group(&[("Ekrany", Id::Screens), ("Dzwiek", Id::Audio), ("Bluetooth", Id::Bluetooth), ("Urzadzenia: glosniki, mikrofony, kamery, jasnosc", Id::Devices), ("Sterowniki", Id::Drivers)]),
-            Id::SetSystem => group(&[("Ogolne", Id::General), ("Autostart", Id::Autostart), ("Aplikacje", Id::Prefer), ("Powiadomienia", Id::Notes), ("Kosz", Id::Trash), ("Aktualizacje", Id::Update), ("Czyszczenie dysku", Id::Cleaner), ("Config i silniki", Id::System)]),
+            Id::SetLook => group(&[("Theme", Id::Themes), ("Mode", Id::Modes), ("Window layout", Id::Layouts), ("Fonts", Id::Fonts), ("Bar", Id::Bar), ("Wallpaper", Id::Wallpaper)]),
+            Id::SetInput => group(&[("Keyboard and mouse", Id::Input), ("Shortcuts", Id::Keys)]),
+            Id::SetHardware => group(&[("Screens", Id::Screens), ("Sound", Id::Audio), ("Bluetooth", Id::Bluetooth), ("Devices: speakers, microphones, cameras, brightness", Id::Devices), ("Drivers", Id::Drivers)]),
+            Id::SetSystem => group(&[("General", Id::General), ("Autostart", Id::Autostart), ("Apps", Id::Prefer), ("Notifications", Id::Notes), ("Trash", Id::Trash), ("Updates", Id::Update), ("Disk cleanup", Id::Cleaner), ("Config and engines", Id::System)]),
             Id::Find => self.find_entries(),
             Id::Pick => self.menu.as_ref().and_then(|m| m.stack.iter().rev().find(|l| l.id == Id::Pick).map(|l| l.items.clone())).unwrap_or_default(),
             Id::General => self.general_entries(),
@@ -521,25 +521,25 @@ impl Desktop {
                 if v.is_empty() { vec![e("trash is empty (ctl trash PATH)", Act::Nop)] } else { v }
             }
             Id::System => vec![
-                e("Przeladuj config", Act::Reload),
-                e("Przeladuj silniki", Act::ReloadEngine),
-                e("Edytuj config", Act::EditConfig),
+                e("Reload config", Act::Reload),
+                e("Reload engines", Act::ReloadEngine),
+                e("Edit config", Act::EditConfig),
             ],
             Id::Prefer => {
                 use crate::components::settings::settings_preferaps::{formats, PROGRAMS, ROLES};
-                let cur = |r: &str| self.config.prefer_get(r).filter(|c| !c.is_empty()).unwrap_or_else(|| "(domyslna systemu)".into());
+                let cur = |r: &str| self.config.prefer_get(r).filter(|c| !c.is_empty()).unwrap_or_else(|| "(system default)".into());
                 let mut v: Vec<Entry> = ROLES[..PROGRAMS].iter().map(|r| Entry { icon: None, label: format!("{r}: {}", cur(r)), act: Act::PickPrefer(r.to_string()) }).collect();
-                v.push(head("co otwiera dany format plikow"));
+                v.push(head("what opens each file type"));
                 v.extend(ROLES[PROGRAMS..].iter().map(|r| Entry { icon: None, label: format!("{r} ({}): {}", formats(r), cur(r)), act: Act::PickPrefer(r.to_string()) }));
                 v
             }
             Id::Themes => {
                 let mut v: Vec<Entry> = crate::components::theme::Theme::list().into_iter().map(|n| Entry { icon: None, label: n.clone(), act: Act::Theme(n) }).collect();
-                v.push(head("jasny / ciemny"));
-                v.push(e("Przelacz jasny / ciemny", Act::Ctl("theme toggle".into())));
-                v.push(head("wlasne"));
-                v.push(e("Utworz motyw (kolory z paletą)", Act::Open(Id::ThemeNew)));
-                v.push(e("Importuj motyw z pliku", Act::Open(Id::ThemeImport)));
+                v.push(head("light / dark"));
+                v.push(e("Toggle light / dark", Act::Ctl("theme toggle".into())));
+                v.push(head("custom"));
+                v.push(e("Create theme (colors from a palette)", Act::Open(Id::ThemeNew)));
+                v.push(e("Import theme from a file", Act::Open(Id::ThemeImport)));
                 v
             }
             Id::Modes => std::iter::once("off".to_string())
@@ -560,32 +560,32 @@ impl Desktop {
         let t = |label: &str, key: &'static str, on: bool| e(label, Act::Toggle { key, on });
         let s = |label: &str, key: &'static str, min: f32, max: f32, step: f32, val: f32| e(label, Act::Slide { key, min, max, step, val });
         vec![
-            head("spacja przelacza, strzalki lewo/prawo ruszaja suwak"),
-            t("Fokus za myszka", "focus_follows_mouse", c.focus_follows_mouse),
-            t("Mysz za fokusem", "mouse_follows_focus", c.mouse_follows_focus),
-            t("Przywracaj aplikacje po restarcie", "restore", c.restore),
-            t("Widgety paska", "widgets", c.widgets),
-            t("Panel powitalny", "welcome_auto", c.panels),
-            t("Menu zostaje otwarte po uruchomieniu (zamyka Esc)", "menu_stay", c.menu_stay),
-            t("Zaokraglone rogi ekranu", "corners", c.corners),
-            s("Promien rogow (px)", "corner_radius", 0.0, 64.0, 2.0, c.corner_radius as f32),
-            head("animacje"),
-            t("Animacje", "animations", c.theme.animations),
-            s("Szybkosc animacji (1 = domyslna)", "anim_speed", 0.25, 3.0, 0.25, c.anim_speed),
-            s("Sprezystosc (0 = bez przeskoku)", "anim_bounce", 0.0, 1.0, 0.1, c.anim_bounce),
-            head("okna"),
-            s("Odstep miedzy oknami", "gap", 0.0, 40.0, 1.0, c.gap as f32),
-            s("Ramka", "border", 0.0, 8.0, 1.0, c.theme.border as f32),
-            s("Szerokosc okna master", "mfact", 0.1, 0.9, 0.05, c.mfact),
-            s("Okna master", "nmaster", 0.0, 5.0, 1.0, c.nmaster as f32),
+            head("space toggles, left/right arrows move the slider"),
+            t("Focus follows mouse", "focus_follows_mouse", c.focus_follows_mouse),
+            t("Mouse follows focus", "mouse_follows_focus", c.mouse_follows_focus),
+            t("Restore apps after a restart", "restore", c.restore),
+            t("Bar widgets", "widgets", c.widgets),
+            t("Welcome panel", "welcome_auto", c.panels),
+            t("Menu stays open after launching (Esc closes it)", "menu_stay", c.menu_stay),
+            t("Rounded screen corners", "corners", c.corners),
+            s("Corner radius (px)", "corner_radius", 0.0, 64.0, 2.0, c.corner_radius as f32),
+            head("animations"),
+            t("Animations", "animations", c.theme.animations),
+            s("Animation speed (1 = default)", "anim_speed", 0.25, 3.0, 0.25, c.anim_speed),
+            s("Bounce (0 = no overshoot)", "anim_bounce", 0.0, 1.0, 0.1, c.anim_bounce),
+            head("windows"),
+            s("Gap between windows", "gap", 0.0, 40.0, 1.0, c.gap as f32),
+            s("Border", "border", 0.0, 8.0, 1.0, c.theme.border as f32),
+            s("Master window width", "mfact", 0.1, 0.9, 0.05, c.mfact),
+            s("Master windows", "nmaster", 0.0, 5.0, 1.0, c.nmaster as f32),
             head("system"),
-            super::panels::dropdown("Jezyk", "language", &[("automatycznie (jezyk systemu)", "auto"), ("Polski", "pl"), ("English", "en"), ("Español", "es"), ("日本語", "ja")], &c.language),
-            t("Bez czekania na vblank (tearing, tylko DRM)", "tearing", c.tearing),
-            s("Pulpity (wiecej od razu, mniej po restarcie)", "workspaces", 1.0, 16.0, 1.0, c.workspaces as f32),
-            s("Ostrzezenie o baterii (%)", "low_battery", 0.0, 50.0, 5.0, c.low_battery as f32),
-            head("wyglad"),
-            s("Skala czcionki", "font_scale", 1.0, 4.0, 1.0, c.font_scale as f32),
-            s("Odswiezanie paska (s)", "bar_interval", 1.0, 10.0, 1.0, c.bar_interval as f32),
+            super::panels::dropdown("Language", "language", &[("automatic (system language)", "auto"), ("Polski", "pl"), ("English", "en"), ("Español", "es"), ("日本語", "ja")], &c.language),
+            t("No waiting for vblank (tearing, DRM only)", "tearing", c.tearing),
+            s("Workspaces (more at once, fewer after a restart)", "workspaces", 1.0, 16.0, 1.0, c.workspaces as f32),
+            s("Low battery warning (%)", "low_battery", 0.0, 50.0, 5.0, c.low_battery as f32),
+            head("look"),
+            s("Font scale", "font_scale", 1.0, 4.0, 1.0, c.font_scale as f32),
+            s("Bar refresh (s)", "bar_interval", 1.0, 10.0, 1.0, c.bar_interval as f32),
         ]
     }
 
@@ -593,14 +593,14 @@ impl Desktop {
     fn font_entries(&self) -> Vec<Entry> {
         let cur = self.config.font.trim().to_string();
         let mark = |on: bool, name: &str| if on { format!("* {name}") } else { format!("  {name}") };
-        let mut v = vec![head("czcionka globalna: pasek, menu, tytuly i terminal (gdy fontconfig ja zna)")];
+        let mut v = vec![head("global font: bar, menu, titles and terminal (when fontconfig knows it)")];
         v.push(e(&mark(cur.is_empty(), "wbudowana (Terminus 8x16)"), Act::Font(String::new())));
         for (label, path) in super::fonts::available() {
             let p = path.to_string_lossy().into_owned();
             v.push(e(&mark(cur == p, &label), Act::Font(p)));
         }
-        v.push(head("rozmiar"));
-        v.push(e("Skala czcionki", Act::Slide { key: "font_scale", min: 1.0, max: 4.0, step: 1.0, val: self.config.font_scale as f32 }));
+        v.push(head("size"));
+        v.push(e("Font scale", Act::Slide { key: "font_scale", min: 1.0, max: 4.0, step: 1.0, val: self.config.font_scale as f32 }));
         v
     }
 
@@ -659,7 +659,7 @@ impl Desktop {
         for &id in panels {
             let items = self.menu_level(id).items;
             v.push(head(id.title()));
-            v.push(e(&format!("otworz: {}", id.title()), Act::Open(id)));
+            v.push(e(&format!("open: {}", id.title()), Act::Open(id)));
             v.extend(items.into_iter().filter(|i| !matches!(i.act, Act::Head | Act::Nop)));
         }
         v
@@ -1083,13 +1083,13 @@ impl Desktop {
         let Some(menu) = self.menu.as_mut() else { return };
         let level = menu.stack.last_mut().expect("a menu always has a level");
         if level.id == Id::Run {
-            // the launcher searches files too: the "Pliki" section at the end follows what is typed (plocate, instant)
+            // the launcher searches files too: the "Files" section at the end follows what is typed (plocate, instant)
             let hits = file_hits(menu.query.trim());
-            if let Some(at) = level.items.iter().position(|it| matches!(it.act, Act::Head) && it.label == "Pliki") {
+            if let Some(at) = level.items.iter().position(|it| matches!(it.act, Act::Head) && it.label == "Files") {
                 level.items.truncate(at);
             }
             if !hits.is_empty() {
-                level.items.push(head("Pliki"));
+                level.items.push(head("Files"));
                 level.items.extend(hits);
             }
             return;
@@ -1102,8 +1102,8 @@ impl Desktop {
                 let r = crate::components::calc::show(v);
                 Entry { icon: None, label: format!("= {r}"), act: Act::Copy(r) }
             }
-            None if menu.query.trim().is_empty() => e("wpisz wyrazenie, Enter kopiuje wynik", Act::Nop),
-            None => e("blad skladni", Act::Nop),
+            None if menu.query.trim().is_empty() => e("type an expression, Enter copies the result", Act::Nop),
+            None => e("syntax error", Act::Nop),
         }];
         menu.sel = 0;
     }
@@ -1419,8 +1419,8 @@ mod tests {
 
     #[test]
     fn a_choice_row_shows_the_current_value() {
-        let c = Entry { icon: None, label: "Uklad".into(), act: Act::Choice { cur: "grid".into(), sel: 0, options: vec![e("grid", Act::Nop)] } };
-        assert_eq!(c.row(), Row::Choice("Uklad".into(), "grid".into()));
+        let c = Entry { icon: None, label: "Layout".into(), act: Act::Choice { cur: "grid".into(), sel: 0, options: vec![e("grid", Act::Nop)] } };
+        assert_eq!(c.row(), Row::Choice("Layout".into(), "grid".into()));
     }
 
     #[test]
@@ -1492,21 +1492,21 @@ fn pm_commands(have: impl Fn(&str) -> bool) -> Option<(&'static str, Option<&'st
 /// Settings > Aktualizacje: check and upgrade through the system's own package manager, in a terminal so that the
 /// password prompt and the output are visible. Nothing runs unless an entry is chosen.
 fn update_entries() -> Vec<Entry> {
-    let mut v = vec![head("uruchamiane w terminalu; system pyta o haslo sam")];
+    let mut v = vec![head("runs in a terminal; the system asks for the password itself")];
     match pm_commands(have_cmd) {
         Some((name, check, up)) => {
             if let Some(c) = check {
-                v.push(e(&format!("Sprawdz aktualizacje ({name})"), in_term(c)));
+                v.push(e(&format!("Check for updates ({name})"), in_term(c)));
             }
-            v.push(e(&format!("Zaktualizuj system ({name})"), in_term(up)));
+            v.push(e(&format!("Update the system ({name})"), in_term(up)));
         }
-        None => v.push(e("Nie znaleziono menedzera pakietow (xbps, pacman, apt, dnf, zypper, apk)", Act::Nop)),
+        None => v.push(e("No package manager found (xbps, pacman, apt, dnf, zypper, apk)", Act::Nop)),
     }
     if have_cmd("flatpak") {
-        v.push(e("Zaktualizuj Flatpaki", in_term("flatpak update")));
+        v.push(e("Update Flatpaks", in_term("flatpak update")));
     }
     if have_cmd("rustup") {
-        v.push(e("Zaktualizuj Rusta (rustup)", in_term("rustup update")));
+        v.push(e("Update Rust (rustup)", in_term("rustup update")));
     }
     v
 }
@@ -1515,12 +1515,12 @@ fn update_entries() -> Vec<Entry> {
 fn cleaner_entries() -> Vec<Entry> {
     if have_cmd("cleaner") {
         vec![
-            head("cleaner pokazuje co zniknie i pyta raz; nic nie jest kasowane przed potwierdzeniem"),
-            e("Znajdz zbedne pliki i posprzataj (cleaner)", in_term("cleaner")),
-            e("Co zajmuje miejsce: ~ (du, 15 najwiekszych)", in_term("du -h -d1 ~ 2>/dev/null | sort -rh | head -15")),
+            head("cleaner shows what will go and asks once; nothing is deleted before you confirm"),
+            e("Find unneeded files and tidy up (cleaner)", in_term("cleaner")),
+            e("What takes up space: ~ (du, the 15 largest)", in_term("du -h -d1 ~ 2>/dev/null | sort -rh | head -15")),
         ]
     } else {
-        vec![e("cleaner nie jest zainstalowany (Gucixdev/bash: src/cleaner); dodaj go do PATH", Act::Nop)]
+        vec![e("cleaner is not installed (Gucixdev/bash: src/cleaner); add it to PATH", Act::Nop)]
     }
 }
 
@@ -1539,9 +1539,9 @@ fn bluetooth_entries() -> Vec<Entry> {
         }
     }
     if v.is_empty() {
-        v.push(e("Blueman nie jest zainstalowany (blueman-manager nie ma w PATH)", Act::Nop));
+        v.push(e("Blueman is not installed (blueman-manager is not in PATH)", Act::Nop));
     } else {
-        v.insert(0, head("panele Blueman otwieraja sie jako okna"));
+        v.insert(0, head("Blueman panels open as windows"));
     }
     v
 }

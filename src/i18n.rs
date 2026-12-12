@@ -1,8 +1,11 @@
-//! Interface language of the launcher, the settings and the other menus. The menus are written in Polish (and some
-//! English): that text is the key. A catalog per language (`i18n/en.tsv`, `es.tsv`, `ja.tsv`: `KEY<TAB>TEXT`, one line each)
-//! maps it to the language chosen by `language = auto|pl|en|es|ja`; a text the catalog does not know is shown as it is.
-//! A `{}` in a key stands for a part that changes (a screen name, a number): `{}: polozenie` matches `HDMI-A-1: polozenie`
-//! and the same `{}`s of the text, in order, are filled in. Polish is the source, so it needs no catalog.
+//! Interface language of the launcher, the settings and the other menus, the classic gettext way: the text in the code is
+//! English (the msgid) and `po/LANG.po` holds the translation of each one, edited with Poedit, Lokalize or a text editor
+//! and checked with `msgfmt --check`. `po/finedesktop.pot` is the template for a new language. The language is
+//! `language = auto|pl|en|es|ja`; `auto` follows LC_ALL, LC_MESSAGES, LANG. English needs no catalog; a text a catalog
+//! does not know is shown as it is.
+//! A `{}` in a msgid stands for a part that changes (a screen name, a number): `Turn off {}` matches `Turn off DP-2`
+//! and the same `{}`s of the msgstr, in order, are filled in. The text is translated where it is drawn, so a menu
+//! can build its labels with format!() and still be translated.
 
 use std::{
     collections::HashMap,
@@ -24,8 +27,8 @@ static CUR: AtomicU8 = AtomicU8::new(0);
 
 fn code_of(l: Lang) -> u8 {
     match l {
-        Lang::Pl => 0,
-        Lang::En => 1,
+        Lang::En => 0,
+        Lang::Pl => 1,
         Lang::Es => 2,
         Lang::Ja => 3,
     }
@@ -33,10 +36,10 @@ fn code_of(l: Lang) -> u8 {
 
 pub fn lang() -> Lang {
     match CUR.load(Ordering::Relaxed) {
-        1 => Lang::En,
+        1 => Lang::Pl,
         2 => Lang::Es,
         3 => Lang::Ja,
-        _ => Lang::Pl,
+        _ => Lang::En,
     }
 }
 
@@ -66,7 +69,7 @@ pub fn set(code: &str) {
     if cfg!(test) {
         return; // the tests of the menus read Polish text and load configs in parallel; they must not flip the language
     }
-    let l = if code.trim() == "auto" { from_env() } else { parse(code).unwrap_or(Lang::Pl) };
+    let l = if code.trim() == "auto" { from_env() } else { parse(code).unwrap_or(Lang::En) };
     CUR.store(code_of(l), Ordering::Relaxed);
 }
 
@@ -76,14 +79,81 @@ struct Catalog {
     pats: Vec<(Vec<&'static str>, &'static str)>,
 }
 
+/// The entries of a .po file as (msgid, msgstr): the header (empty msgid), untranslated (empty msgstr) and `#, fuzzy` ones are left out.
+pub fn parse_po(text: &str) -> Vec<(String, String)> {
+    #[derive(PartialEq)]
+    enum In {
+        None,
+        Id,
+        Str,
+    }
+    fn unquote(s: &str) -> String {
+        let s = s.trim();
+        let s = s.strip_prefix('"').unwrap_or(s);
+        let s = s.strip_suffix('"').unwrap_or(s);
+        let mut out = String::new();
+        let mut it = s.chars();
+        while let Some(c) = it.next() {
+            if c != '\\' {
+                out.push(c);
+                continue;
+            }
+            match it.next() {
+                Some('n') => out.push('\n'),
+                Some('t') => out.push('\t'),
+                Some(o) => out.push(o),
+                None => {}
+            }
+        }
+        out
+    }
+    let (mut v, mut id, mut st, mut fuzzy, mut at) = (Vec::new(), String::new(), String::new(), false, In::None);
+    let mut done = |id: &mut String, st: &mut String, fuzzy: &mut bool| {
+        if !id.is_empty() && !st.is_empty() && !*fuzzy {
+            v.push((std::mem::take(id), std::mem::take(st)));
+        }
+        id.clear();
+        st.clear();
+        *fuzzy = false;
+    };
+    for l in text.lines() {
+        let l = l.trim();
+        if let Some(r) = l.strip_prefix("msgid ") {
+            if at == In::Str {
+                done(&mut id, &mut st, &mut fuzzy);
+            }
+            id = unquote(r);
+            at = In::Id;
+        } else if let Some(r) = l.strip_prefix("msgstr ") {
+            st = unquote(r);
+            at = In::Str;
+        } else if l.starts_with('"') {
+            match at {
+                In::Id => id += &unquote(l),
+                In::Str => st += &unquote(l),
+                In::None => {}
+            }
+        } else if l.starts_with("#,") && l.contains("fuzzy") {
+            if at == In::Str {
+                done(&mut id, &mut st, &mut fuzzy);
+                at = In::None;
+            }
+            fuzzy = true;
+        } else if l.is_empty() && at == In::Str {
+            done(&mut id, &mut st, &mut fuzzy);
+            at = In::None;
+        }
+    }
+    done(&mut id, &mut st, &mut fuzzy);
+    v
+}
+
 fn load(text: &'static str) -> Catalog {
     let mut exact = HashMap::new();
     let mut pats = Vec::new();
-    for l in text.lines() {
-        if l.is_empty() || l.starts_with('#') {
-            continue;
-        }
-        let Some((k, v)) = l.split_once('\t') else { continue };
+    // the strings live as long as the process: a catalog is loaded once
+    for (k, v) in parse_po(text) {
+        let (k, v): (&'static str, &'static str) = (Box::leak(k.into_boxed_str()), Box::leak(v.into_boxed_str()));
         if k.contains("{}") {
             pats.push((k.split("{}").collect::<Vec<_>>(), v));
         } else {
@@ -95,14 +165,14 @@ fn load(text: &'static str) -> Catalog {
 }
 
 fn catalog(l: Lang) -> Option<&'static Catalog> {
-    static EN: OnceLock<Catalog> = OnceLock::new();
+    static PL: OnceLock<Catalog> = OnceLock::new();
     static ES: OnceLock<Catalog> = OnceLock::new();
     static JA: OnceLock<Catalog> = OnceLock::new();
     match l {
-        Lang::Pl => None,
-        Lang::En => Some(EN.get_or_init(|| load(include_str!("i18n/en.tsv")))),
-        Lang::Es => Some(ES.get_or_init(|| load(include_str!("i18n/es.tsv")))),
-        Lang::Ja => Some(JA.get_or_init(|| load(include_str!("i18n/ja.tsv")))),
+        Lang::En => None,
+        Lang::Pl => Some(PL.get_or_init(|| load(include_str!("../po/pl.po")))),
+        Lang::Es => Some(ES.get_or_init(|| load(include_str!("../po/es.po")))),
+        Lang::Ja => Some(JA.get_or_init(|| load(include_str!("../po/ja.po")))),
     }
 }
 
@@ -168,6 +238,9 @@ pub fn searchable(s: &str) -> String {
 mod tests {
     use super::*;
 
+    const POS: [(&str, &str); 3] = [("pl", include_str!("../po/pl.po")), ("es", include_str!("../po/es.po")), ("ja", include_str!("../po/ja.po"))];
+    const POT: &str = include_str!("../po/finedesktop.pot");
+
     #[test]
     fn a_language_is_found_by_its_first_two_letters() {
         assert_eq!(parse("es_ES.UTF-8"), Some(Lang::Es));
@@ -179,54 +252,67 @@ mod tests {
 
     #[test]
     fn exact_texts_and_patterns_translate_and_unknown_ones_stay() {
-        assert_eq!(tr_in(Lang::En, "Ekrany"), "Screens");
-        assert_eq!(tr_in(Lang::Es, "Ekrany"), "Pantallas");
-        assert_eq!(tr_in(Lang::En, "HDMI-A-1: polozenie"), "HDMI-A-1: position");
-        assert_eq!(tr_in(Lang::En, "Wylacz DP-2"), "Turn off DP-2");
-        assert_eq!(tr_in(Lang::En, "Firefox"), "Firefox");
-        assert_eq!(tr_in(Lang::Pl, "Ekrany"), "Ekrany");
+        assert_eq!(tr_in(Lang::Pl, "Screens"), "Ekrany");
+        assert_eq!(tr_in(Lang::Es, "Screens"), "Pantallas");
+        assert_eq!(tr_in(Lang::Pl, "HDMI-A-1: position"), "HDMI-A-1: położenie");
+        assert_eq!(tr_in(Lang::Es, "Turn off DP-2"), "Apagar DP-2");
+        assert_eq!(tr_in(Lang::Ja, "Turn off DP-2"), "DP-2をオフにする");
+        assert_eq!(tr_in(Lang::Pl, "Firefox"), "Firefox");
+        assert_eq!(tr_in(Lang::En, "Screens"), "Screens");
     }
 
     #[test]
     fn marks_stay_and_captures_are_translated() {
-        assert_eq!(tr_in(Lang::En, "* wlaczone"), "* on");
-        assert_eq!(tr_in(Lang::En, "  wylaczone"), "  off");
-        assert_eq!(tr_in(Lang::En, "otworz: Ekrany"), "open: Screens");
-        assert_eq!(tr_in(Lang::Es, "na prawo od DP-1"), "a la derecha de DP-1");
+        assert_eq!(tr_in(Lang::Pl, "* on"), "* włączone");
+        assert_eq!(tr_in(Lang::Pl, "  off"), "  wyłączone");
+        assert_eq!(tr_in(Lang::Pl, "open: Screens"), "otwórz: Ekrany");
+        assert_eq!(tr_in(Lang::Es, "right of DP-1"), "a la derecha de DP-1");
     }
 
     #[test]
     fn a_pattern_with_several_parts_fills_them_in_order() {
-        let t = tr_in(Lang::En, "DP-1: 2560x1440@144  pozycja 1920,0");
-        assert_eq!(t, "DP-1: 2560x1440@144  position 1920,0");
+        assert_eq!(tr_in(Lang::Pl, "{}: 1920x1080@60  position 0,0".replace("{}", "DP-1").as_str()), "DP-1: 1920x1080@60  pozycja 0,0");
     }
 
     #[test]
-    fn every_catalog_line_has_the_same_placeholders_as_its_key() {
-        for (name, text) in [("en", include_str!("i18n/en.tsv")), ("es", include_str!("i18n/es.tsv")), ("ja", include_str!("i18n/ja.tsv"))] {
-            let mut seen = std::collections::HashSet::new();
-            for (n, l) in text.lines().enumerate() {
-                if l.is_empty() || l.starts_with('#') {
-                    continue;
-                }
-                let (k, v) = l.split_once('\t').unwrap_or_else(|| panic!("{name}:{}: no tab", n + 1));
-                assert_eq!(k.matches("{}").count(), v.matches("{}").count(), "{name}:{}: placeholders of {k:?}", n + 1);
-                assert!(!v.trim().is_empty(), "{name}:{}: empty translation", n + 1);
-                assert!(seen.insert(k), "{name}:{}: {k:?} twice", n + 1);
+    fn po_syntax_comments_continuations_escapes_and_fuzzy() {
+        let t = "# c\nmsgid \"\"\nmsgstr \"Language: x\\n\"\n\n#, fuzzy\nmsgid \"old\"\nmsgstr \"nope\"\n\nmsgid \"a\"\n\"b\"\nmsgstr \"x\\\"\"\n\"y\\n\"\n\nmsgid \"empty\"\nmsgstr \"\"\n";
+        assert_eq!(parse_po(t), vec![("ab".to_string(), "x\"y\n".to_string())]);
+    }
+
+    #[test]
+    fn every_catalog_has_the_msgids_of_the_template_with_the_same_placeholders() {
+        let pot: Vec<String> = POT.lines().filter_map(|l| l.strip_prefix("msgid \"")).map(|s| s.trim_end_matches('"').replace("\\\"", "\"")).filter(|s| !s.is_empty()).collect();
+        assert!(pot.len() > 150, "the template lists the msgids");
+        for (name, text) in POS {
+            let got = parse_po(text);
+            for id in &pot {
+                let Some((_, st)) = got.iter().find(|(k, _)| k == id) else { panic!("{name}.po lacks {id:?}") };
+                assert_eq!(id.matches("{}").count(), st.matches("{}").count(), "{name}.po: placeholders of {id:?}");
             }
+            assert_eq!(got.len(), pot.len(), "{name}.po has msgids the template has not");
         }
     }
 
+    /// The text in the code is the msgid: one that no source file has any more is a translation of nothing.
     #[test]
-    fn the_three_catalogs_cover_the_same_keys() {
-        let keys = |t: &'static str| -> std::collections::BTreeSet<&'static str> {
-            t.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(|l| l.split_once('\t').map(|x| x.0)).collect()
-        };
-        let (en, es, ja) = (keys(include_str!("i18n/en.tsv")), keys(include_str!("i18n/es.tsv")), keys(include_str!("i18n/ja.tsv")));
-        // English-source texts need no English line; everything else must be in all three
-        let miss: Vec<_> = es.symmetric_difference(&ja).collect();
-        assert!(miss.is_empty(), "es and ja differ: {miss:?}");
-        let extra: Vec<_> = en.difference(&es).collect();
-        assert!(extra.is_empty(), "in en but not in es: {extra:?}");
+    fn every_msgid_is_in_the_source() {
+        fn walk(dir: &std::path::Path, out: &mut String) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") && !p.ends_with("i18n.rs") {
+                    out.push_str(&std::fs::read_to_string(&p).unwrap_or_default());
+                }
+            }
+        }
+        let mut src = String::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut src);
+        for (id, _) in parse_po(include_str!("../po/es.po")) {
+            for part in id.split("{}").map(str::trim).filter(|p| !p.is_empty()) {
+                assert!(src.contains(part), "msgid {id:?}: {part:?} is in no source file");
+            }
+        }
     }
 }

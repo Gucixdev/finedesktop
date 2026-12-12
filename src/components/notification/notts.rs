@@ -450,18 +450,18 @@ impl Desktop {
     pub fn notts_entries(&self) -> Vec<Entry> {
         let n = &self.notes;
         let stay = |label: &str, line: String| e(label, Act::CtlStay(line));
-        let mut v = vec![head("nie przeszkadzac: zapisane i w logu, bez paska i hooka (krytyczne przechodza)")];
-        v.push(e("Nie przeszkadzac", Act::Toggle { key: "notts_dnd", on: n.dnd }));
+        let mut v = vec![head("do not disturb: stored and logged, no bar or hook (critical ones get through)")];
+        v.push(e("Do not disturb", Act::Toggle { key: "notts_dnd", on: n.dnd }));
         if n.snoozed() {
-            v.push(e(&format!("Drzemka: jeszcze {} min", (n.snooze_until - epoch()).div_ceil(60)), Act::Nop));
-            v.push(stay("Wylacz drzemke", "notify snooze off".into()));
+            v.push(e(&format!("Snooze: {} min left", (n.snooze_until - epoch()).div_ceil(60)), Act::Nop));
+            v.push(stay("Turn snooze off", "notify snooze off".into()));
         } else {
             for (label, m) in [("Drzemka 15 min", 15), ("Drzemka 1 godz.", 60), ("Drzemka 4 godz.", 240)] {
                 v.push(stay(label, format!("notify snooze {m}")));
             }
         }
         if n.list.is_empty() && n.muted.is_empty() {
-            v.push(head("brak powiadomien (ctl notify send -a APP TEKST; programy przez D-Bus: session/nottsd)"));
+            v.push(head("no notifications (ctl notify send -a APP TEXT; programs over D-Bus: session/nottsd)"));
             return v;
         }
         for (app, count, last) in n.apps() {
@@ -479,17 +479,17 @@ impl Desktop {
                     v.push(stay(&format!("      > {label}"), format!("notify invoke {} {key}", note.id)));
                 }
             }
-            v.push(stay(&if muted { format!("  wlacz powiadomienia {app}") } else { format!("  wycisz {app}") }, format!("notify {} {app}", if muted { "unmute" } else { "mute" })));
+            v.push(stay(&if muted { format!("  turn notifications on for {app}") } else { format!("  mute {app}") }, format!("notify {} {app}", if muted { "unmute" } else { "mute" })));
             if count > 0 {
-                v.push(stay(&format!("  wyczysc {app}"), format!("notify clear {app}")));
+                v.push(stay(&format!("  clear {app}"), format!("notify clear {app}")));
             }
             let log = state_dir().map(|d| d.join("log").join(format!("{}.log", slug(&app))));
             if let Some(p) = log.filter(|p| p.is_file()) {
-                v.push(e(&format!("  log programu {app}"), Act::Run { cmd: format!("less +G '{}'", p.display()), terminal: true }));
+                v.push(e(&format!("  log of {app}"), Act::Run { cmd: format!("less +G '{}'", p.display()), terminal: true }));
             }
         }
-        v.push(head("wszystko"));
-        v.push(stay("Wyczysc cala historie", "notify clear".into()));
+        v.push(head("everything"));
+        v.push(stay("Clear the whole history", "notify clear".into()));
         v
     }
 }

@@ -74,11 +74,11 @@ impl Desktop {
     pub fn shortcuts_entries(&self, query: &str) -> Vec<Entry> {
         let mut v = Vec::new();
         if query.contains(',') {
-            v.push(e(&format!("Dodaj skrot: {}", query.trim()), Act::AddBind(query.trim().to_string())));
+            v.push(e(&format!("Add shortcut: {}", query.trim()), Act::AddBind(query.trim().to_string())));
         } else {
-            v.push(head("wpisz `mod+x, akcja` zeby dodac skrot, albo slowo zeby szukac; Enter na skrocie usuwa"));
+            v.push(head("type `mod+x, action` to add a shortcut, or a word to search; Enter on a shortcut removes it"));
         }
-        v.push(head("skroty"));
+        v.push(head("shortcuts"));
         let mut b: Vec<&crate::config::Binding> = self.config.binds.iter().collect();
         b.sort_by(|a, b| a.label.cmp(&b.label));
         v.extend(b.into_iter().map(|b| e(&format!("{:<22} {}", b.label, b.act), Act::DelBind(b.label.clone()))));
@@ -86,18 +86,18 @@ impl Desktop {
     }
 
     pub fn autostart_entries(&self) -> Vec<Entry> {
-        let mut v = vec![head("pliki w folderze autostart: wlaczony = wykonywalny, spacja przelacza")];
+        let mut v = vec![head("files in the autostart folder: on = executable, space toggles")];
         let files = autostart_all();
         if files.is_empty() {
-            v.push(e("(pusty folder; wrzuc tam skrypt)", Act::Nop));
+            v.push(e("(empty folder; put a script there)", Act::Nop));
         }
         v.extend(files.into_iter().map(|(n, on)| e(&n, Act::AutoToggle { name: n.clone(), on })));
         if !self.config.exec.is_empty() {
-            v.push(head("linie `exec =` z configu (edytuj config)"));
+            v.push(head("`exec =` lines of the config (edit the config)"));
             v.extend(self.config.exec.iter().map(|c| e(c, Act::Nop)));
         }
-        v.push(head("teraz"));
-        v.push(e("Uruchom wszystko jeszcze raz", Act::Ctl("autostart run".into())));
+        v.push(head("now"));
+        v.push(e("Run everything again", Act::Ctl("autostart run".into())));
         v
     }
 

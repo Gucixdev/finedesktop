@@ -1,0 +1,608 @@
+# finedesktop interface text, es. msgid is the English text of the menus; a {} is a part that changes
+# (a screen name, a number): the same {}s must be in msgstr. Edit with Poedit, Lokalize or a text editor;
+# `msgfmt --check -o /dev/null FILE` checks the syntax.
+msgid ""
+msgstr ""
+"Project-Id-Version: finedesktop\n"
+"Language: es\n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Menu"
+msgstr "Menú"
+
+msgid "Apps"
+msgstr "Aplicaciones"
+
+msgid "All"
+msgstr "Todas"
+
+msgid "Run"
+msgstr "Ejecutar"
+
+msgid "Games"
+msgstr "Juegos"
+
+msgid "Scripts"
+msgstr "Scripts"
+
+msgid "Clipboard"
+msgstr "Portapapeles"
+
+msgid "Calculator"
+msgstr "Calculadora"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Power"
+msgstr "Energía"
+
+msgid "General"
+msgstr "General"
+
+msgid "Notifications"
+msgstr "Notificaciones"
+
+msgid "Trash"
+msgstr "Papelera"
+
+msgid "Config and engines"
+msgstr "Configuración y motores"
+
+msgid "Preferred apps"
+msgstr "Aplicaciones preferidas"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "Layout"
+msgstr "Disposición"
+
+msgid "Window layout"
+msgstr "Disposición de ventanas"
+
+msgid "Fonts"
+msgstr "Fuentes"
+
+msgid "Bar"
+msgstr "Barra"
+
+msgid "Sound"
+msgstr "Sonido"
+
+msgid "Shortcuts"
+msgstr "Atajos"
+
+msgid "Autostart"
+msgstr "Inicio automático"
+
+msgid "Keyboard and mouse"
+msgstr "Teclado y ratón"
+
+msgid "Screens"
+msgstr "Pantallas"
+
+msgid "Wallpaper"
+msgstr "Fondo de pantalla"
+
+msgid "Devices"
+msgstr "Dispositivos"
+
+msgid "Devices: speakers, microphones, cameras, brightness"
+msgstr "Dispositivos: altavoces, micrófonos, cámaras, brillo"
+
+msgid "Drivers"
+msgstr "Controladores"
+
+msgid "Updates"
+msgstr "Actualizaciones"
+
+msgid "Cleanup"
+msgstr "Limpieza"
+
+msgid "Disk cleanup"
+msgstr "Limpieza de disco"
+
+msgid "Create theme"
+msgstr "Crear tema"
+
+msgid "Color"
+msgstr "Color"
+
+msgid "Import theme"
+msgstr "Importar tema"
+
+msgid "Look"
+msgstr "Apariencia"
+
+msgid "Input"
+msgstr "Entrada"
+
+msgid "Hardware"
+msgstr "Hardware"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Choose"
+msgstr "Elegir"
+
+msgid "open: {}"
+msgstr "abrir: {}"
+
+msgid "Commands"
+msgstr "Comandos"
+
+msgid "type an expression, Enter copies the result"
+msgstr "escribe una expresión, Enter copia el resultado"
+
+msgid "Reload config"
+msgstr "Recargar configuración"
+
+msgid "Reload engines"
+msgstr "Recargar motores"
+
+msgid "Edit config"
+msgstr "Editar configuración"
+
+msgid "what opens each file type"
+msgstr "qué abre cada tipo de archivo"
+
+msgid "light / dark"
+msgstr "claro / oscuro"
+
+msgid "Toggle light / dark"
+msgstr "Cambiar claro / oscuro"
+
+msgid "custom"
+msgstr "propios"
+
+msgid "Create theme (colors from a palette)"
+msgstr "Crear tema (colores de una paleta)"
+
+msgid "Import theme from a file"
+msgstr "Importar tema desde un archivo"
+
+msgid "space toggles, left/right arrows move the slider"
+msgstr "espacio alterna, las flechas izquierda/derecha mueven el control"
+
+msgid "Focus follows mouse"
+msgstr "El foco sigue al ratón"
+
+msgid "Mouse follows focus"
+msgstr "El ratón sigue al foco"
+
+msgid "Restore apps after a restart"
+msgstr "Restaurar aplicaciones tras reiniciar"
+
+msgid "Bar widgets"
+msgstr "Widgets de la barra"
+
+msgid "Welcome panel"
+msgstr "Panel de bienvenida"
+
+msgid "Menu stays open after launching (Esc closes it)"
+msgstr "El menú sigue abierto tras lanzar (Esc lo cierra)"
+
+msgid "Rounded screen corners"
+msgstr "Esquinas de pantalla redondeadas"
+
+msgid "Corner radius (px)"
+msgstr "Radio de las esquinas (px)"
+
+msgid "animations"
+msgstr "animaciones"
+
+msgid "Animations"
+msgstr "Animaciones"
+
+msgid "Animation speed (1 = default)"
+msgstr "Velocidad de animación (1 = por defecto)"
+
+msgid "Bounce (0 = no overshoot)"
+msgstr "Elasticidad (0 = sin rebote)"
+
+msgid "windows"
+msgstr "ventanas"
+
+msgid "Gap between windows"
+msgstr "Espacio entre ventanas"
+
+msgid "Border"
+msgstr "Borde"
+
+msgid "Master window width"
+msgstr "Ancho de la ventana principal"
+
+msgid "Master windows"
+msgstr "Ventanas principales"
+
+msgid "system"
+msgstr "sistema"
+
+msgid "No waiting for vblank (tearing, DRM only)"
+msgstr "Sin esperar al vblank (tearing, solo DRM)"
+
+msgid "Workspaces (more at once, fewer after a restart)"
+msgstr "Escritorios (más al instante, menos tras reiniciar)"
+
+msgid "Low battery warning (%)"
+msgstr "Aviso de batería baja (%)"
+
+msgid "look"
+msgstr "apariencia"
+
+msgid "Font scale"
+msgstr "Escala de la fuente"
+
+msgid "Bar refresh (s)"
+msgstr "Actualización de la barra (s)"
+
+msgid "global font: bar, menu, titles and terminal (when fontconfig knows it)"
+msgstr "fuente global: barra, menú, títulos y terminal (si fontconfig la conoce)"
+
+msgid "size"
+msgstr "tamaño"
+
+msgid "Files"
+msgstr "Archivos"
+
+msgid "syntax error"
+msgstr "error de sintaxis"
+
+msgid "runs in a terminal; the system asks for the password itself"
+msgstr "se ejecuta en una terminal; el sistema pide la contraseña"
+
+msgid "Check for updates ({})"
+msgstr "Buscar actualizaciones ({})"
+
+msgid "Update the system ({})"
+msgstr "Actualizar el sistema ({})"
+
+msgid "No package manager found (xbps, pacman, apt, dnf, zypper, apk)"
+msgstr "No se encontró un gestor de paquetes (xbps, pacman, apt, dnf, zypper, apk)"
+
+msgid "Update Flatpaks"
+msgstr "Actualizar Flatpaks"
+
+msgid "Update Rust (rustup)"
+msgstr "Actualizar Rust (rustup)"
+
+msgid "cleaner shows what will go and asks once; nothing is deleted before you confirm"
+msgstr "cleaner muestra lo que se borrará y pregunta una vez; no se borra nada antes de confirmar"
+
+msgid "Find unneeded files and tidy up (cleaner)"
+msgstr "Buscar archivos innecesarios y limpiar (cleaner)"
+
+msgid "What takes up space: ~ (du, the 15 largest)"
+msgstr "Qué ocupa espacio: ~ (du, los 15 mayores)"
+
+msgid "cleaner is not installed (Gucixdev/bash: src/cleaner); add it to PATH"
+msgstr "cleaner no está instalado (Gucixdev/bash: src/cleaner); añádelo al PATH"
+
+msgid "Blueman is not installed (blueman-manager is not in PATH)"
+msgstr "Blueman no está instalado (blueman-manager no está en el PATH)"
+
+msgid "Blueman panels open as windows"
+msgstr "los paneles de Blueman se abren como ventanas"
+
+msgid "colors: Enter picks a color (sliders or a typed #rrggbb), the change shows at once"
+msgstr "colores: Enter elige un color (deslizadores o un #rrggbb escrito), el cambio se ve al instante"
+
+msgid "save: type a name, Enter saves (Esc discards the changes)"
+msgstr "guardar: escribe un nombre, Enter guarda (Esc descarta los cambios)"
+
+msgid "Save as: {}"
+msgstr "Guardar como: {}"
+
+msgid "name: letters, digits, - and _ (up to 32 characters)"
+msgstr "nombre: letras, dígitos, - y _ (hasta 32 caracteres)"
+
+msgid "no theme being edited"
+msgstr "ningún tema en edición"
+
+msgid "Hue"
+msgstr "Tono"
+
+msgid "Saturation"
+msgstr "Saturación"
+
+msgid "Brightness"
+msgstr "Brillo"
+
+msgid "or type a code"
+msgstr "o escribe un código"
+
+msgid "Set {}"
+msgstr "Establecer {}"
+
+msgid "type #rrggbb and press Enter"
+msgstr "escribe #rrggbb y pulsa Enter"
+
+msgid "type the path of a theme file and press Enter, or pick one that was found"
+msgstr "escribe la ruta de un archivo de tema y pulsa Enter, o elige uno encontrado"
+
+msgid "Import: {}"
+msgstr "Importar: {}"
+
+msgid "found (*.theme in ~, ~/Downloads, the config folder)"
+msgstr "encontrados (*.theme en ~, ~/Downloads, la carpeta de configuración)"
+
+msgid "Position"
+msgstr "Posición"
+
+msgid "Clock"
+msgstr "Reloj"
+
+msgid "Date"
+msgstr "Fecha"
+
+msgid "items"
+msgstr "elementos"
+
+msgid "Statistics: cpu gpu ram vram swap disks (color from 60% and 90%)"
+msgstr "Estadísticas: cpu gpu ram vram swap discos (color desde el 60 % y el 90 %)"
+
+msgid "keyboard"
+msgstr "teclado"
+
+msgid "key repeat"
+msgstr "repetición de teclas"
+
+msgid "mouse and touchpad (new settings apply at once to connected devices)"
+msgstr "ratón y panel táctil (los cambios se aplican al instante a los dispositivos conectados)"
+
+msgid "Natural scrolling"
+msgstr "Desplazamiento natural"
+
+msgid "Tap to click (touchpad)"
+msgstr "Tocar para hacer clic (panel táctil)"
+
+msgid "mouse and touchpad: more"
+msgstr "ratón y panel táctil: más"
+
+msgid "Acceleration"
+msgstr "Aceleración"
+
+msgid "Left-handed mouse (swapped buttons)"
+msgstr "Ratón para zurdos (botones intercambiados)"
+
+msgid "Middle button from two at once"
+msgstr "Botón central al pulsar dos a la vez"
+
+msgid "Touchpad: off while typing"
+msgstr "Panel táctil: desactivar al escribir"
+
+msgid "changes apply after `finedesktop ctl session restart` (saved in the config)"
+msgstr "los cambios se aplican tras `finedesktop ctl session restart` (guardados en la configuración)"
+
+msgid "{}: {}x{}@{}  position {},{}"
+msgstr "{}: {}x{}@{}  posición {},{}"
+
+msgid "{}: resolution and refresh rate"
+msgstr "{}: resolución y frecuencia"
+
+msgid "right of {}"
+msgstr "a la derecha de {}"
+
+msgid "left of {}"
+msgstr "a la izquierda de {}"
+
+msgid "above {}"
+msgstr "encima de {}"
+
+msgid "below {}"
+msgstr "debajo de {}"
+
+msgid "{}: position"
+msgstr "{}: posición"
+
+msgid "Turn off {}"
+msgstr "Apagar {}"
+
+msgid "Turn on {}"
+msgstr "Encender {}"
+
+msgid "advanced (DRM; screen changes apply after a session restart, FPS and tearing at once)"
+msgstr "avanzado (DRM; los cambios de pantalla se aplican al reiniciar la sesión, FPS y tearing al instante)"
+
+msgid "{}: variable refresh rate (VRR)"
+msgstr "{}: frecuencia variable (VRR)"
+
+msgid "on (FreeSync / G-Sync, when the screen supports it)"
+msgstr "activado (FreeSync / G-Sync, si la pantalla lo admite)"
+
+msgid "on"
+msgstr "activado"
+
+msgid "off"
+msgstr "desactivado"
+
+msgid "as the driver has it"
+msgstr "según el controlador"
+
+msgid "Frame limit (FPS): 0 = every refresh"
+msgstr "Límite de fotogramas (FPS): 0 = cada refresco"
+
+msgid "No waiting for vblank (tearing, lower latency)"
+msgstr "Sin esperar al vblank (tearing, menor latencia)"
+
+msgid "sound: left/right volume, Enter mutes"
+msgstr "sonido: izquierda/derecha volumen, Enter silencia"
+
+msgid "Mute {}"
+msgstr "Silenciar {}"
+
+msgid "{}: no device"
+msgstr "{}: sin dispositivo"
+
+msgid "Screen brightness"
+msgstr "Brillo de la pantalla"
+
+msgid "Screen brightness: no backlight the system can control (monitor: its own buttons or ddcutil)"
+msgstr "Brillo de la pantalla: no hay retroiluminación controlable desde el sistema (monitor: sus botones o ddcutil)"
+
+msgid "wallpaper: the choice is saved in the config (wallpaper = PATH)"
+msgstr "fondo: la elección se guarda en la configuración (wallpaper = RUTA)"
+
+msgid "the wallpaper needs swaybg (xbps-install swaybg / pacman -S swaybg)"
+msgstr "el fondo necesita swaybg (xbps-install swaybg / pacman -S swaybg)"
+
+msgid "Fit"
+msgstr "Ajuste"
+
+msgid "fill (crop)"
+msgstr "rellenar (recortar)"
+
+msgid "fit (with bars)"
+msgstr "ajustar (con bandas)"
+
+msgid "stretch"
+msgstr "estirar"
+
+msgid "center"
+msgstr "centrar"
+
+msgid "tile"
+msgstr "mosaico"
+
+msgid "None (the theme's background color)"
+msgstr "Ninguno (color de fondo del tema)"
+
+msgid "no images in ~/Pictures, ~/Pictures/Wallpapers, ~/.local/share/backgrounds"
+msgstr "no hay imágenes en ~/Pictures, ~/Pictures/Wallpapers, ~/.local/share/backgrounds"
+
+msgid "speakers and headphones (Enter sets the default)"
+msgstr "altavoces y auriculares (Enter establece el predeterminado)"
+
+msgid "microphones (Enter sets the default)"
+msgstr "micrófonos (Enter establece el predeterminado)"
+
+msgid "  none (PipeWire is not running or nothing is connected)"
+msgstr "  ninguno (PipeWire no funciona o no hay nada conectado)"
+
+msgid "cameras (Enter shows a preview, needs mpv)"
+msgstr "cámaras (Enter muestra una vista previa, requiere mpv)"
+
+msgid "  no cameras"
+msgstr "  sin cámaras"
+
+msgid "kernel modules: {}  PCI devices: {} (read only)"
+msgstr "módulos del kernel: {}  dispositivos PCI: {} (solo lectura)"
+
+msgid "(system default)"
+msgstr "(predeterminada del sistema)"
+
+msgid "do not disturb: stored and logged, no bar or hook (critical ones get through)"
+msgstr "no molestar: se guardan y se registran, sin barra ni hook (las críticas pasan)"
+
+msgid "Do not disturb"
+msgstr "No molestar"
+
+msgid "Snooze: {} min left"
+msgstr "Posponer: faltan {} min"
+
+msgid "Turn snooze off"
+msgstr "Desactivar el aplazamiento"
+
+msgid "no notifications (ctl notify send -a APP TEXT; programs over D-Bus: session/nottsd)"
+msgstr "sin notificaciones (ctl notify send -a APP TEXTO; programas por D-Bus: session/nottsd)"
+
+msgid "  turn notifications on for {}"
+msgstr "  activar notificaciones de {}"
+
+msgid "  mute {}"
+msgstr "  silenciar {}"
+
+msgid "  clear {}"
+msgstr "  limpiar {}"
+
+msgid "  log of {}"
+msgstr "  registro de {}"
+
+msgid "everything"
+msgstr "todo"
+
+msgid "Clear the whole history"
+msgstr "Borrar todo el historial"
+
+msgid "Add shortcut: {}"
+msgstr "Añadir atajo: {}"
+
+msgid "type `mod+x, action` to add a shortcut, or a word to search; Enter on a shortcut removes it"
+msgstr "escribe `mod+x, acción` para añadir un atajo, o una palabra para buscar; Enter sobre un atajo lo elimina"
+
+msgid "shortcuts"
+msgstr "atajos"
+
+msgid "files in the autostart folder: on = executable, space toggles"
+msgstr "archivos de la carpeta de inicio automático: activado = ejecutable, espacio alterna"
+
+msgid "(empty folder; put a script there)"
+msgstr "(carpeta vacía; pon un script ahí)"
+
+msgid "`exec =` lines of the config (edit the config)"
+msgstr "líneas `exec =` de la configuración (edita la configuración)"
+
+msgid "now"
+msgstr "ahora"
+
+msgid "Run everything again"
+msgstr "Ejecutar todo otra vez"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "automatic (system language)"
+msgstr "automático (idioma del sistema)"
+
+msgid "no scripts: put executables in <config dir>/scripts/"
+msgstr "sin scripts: pon ejecutables en <dir. de configuración>/scripts/"
+
+msgid "backup: put executables in <config dir>/backup/"
+msgstr "backup: pon ejecutables en <dir. de configuración>/backup/"
+
+msgid "cliphist is not installed or empty"
+msgstr "cliphist no está instalado o está vacío"
+
+msgid "trash is empty (ctl trash PATH)"
+msgstr "la papelera está vacía (ctl trash RUTA)"
+
+msgid "top"
+msgstr "arriba"
+
+msgid "bottom"
+msgstr "abajo"
+
+msgid "lock"
+msgstr "bloquear"
+
+msgid "logout"
+msgstr "cerrar sesión"
+
+msgid "suspend"
+msgstr "suspender"
+
+msgid "hibernate"
+msgstr "hibernar"
+
+msgid "reboot"
+msgstr "reiniciar"
+
+msgid "poweroff"
+msgstr "apagar el equipo"
+
+msgid "power: {}"
+msgstr "energía: {}"
+

@@ -175,8 +175,8 @@ impl Desktop {
     /// The brightness slider, or one line saying why there is none (shown in Ekrany and Urzadzenia).
     pub fn brightness_entry(&self) -> Entry {
         match brightness() {
-            Some(p) => e("Jasnosc ekranu", Act::Slide { key: "brightness", min: 5.0, max: 100.0, step: 5.0, val: p as f32 }),
-            None => e("Jasnosc ekranu: brak podswietlenia sterowanego z systemu (monitor: jego przyciski lub ddcutil)", Act::Nop),
+            Some(p) => e("Screen brightness", Act::Slide { key: "brightness", min: 5.0, max: 100.0, step: 5.0, val: p as f32 }),
+            None => e("Screen brightness: no backlight the system can control (monitor: its own buttons or ddcutil)", Act::Nop),
         }
     }
 
@@ -193,12 +193,12 @@ impl Desktop {
     /// Tapeta: the pictures found, the current one starred; set through `swaybg`.
     pub fn wallpaper_entries(&self) -> Vec<Entry> {
         let cur = &self.config.wallpaper;
-        let mut v = vec![if has("swaybg") { head("tapeta: wybor zapisuje sie w config (wallpaper = SCIEZKA)") } else { head("tapeta wymaga programu swaybg (xbps-install swaybg / pacman -S swaybg)") }];
-        v.push(super::super::panels::dropdown("Dopasowanie", "wallpaper_mode", &[("wypelnij (przytnij)", "fill"), ("dopasuj (z ramkami)", "fit"), ("rozciagnij", "stretch"), ("do srodka", "center"), ("kafelki", "tile")], self.config.wallpaper_mode.name()));
-        v.push(choice("Brak (kolor tla motywu)", "wallpaper", "", cur));
+        let mut v = vec![if has("swaybg") { head("wallpaper: the choice is saved in the config (wallpaper = PATH)") } else { head("the wallpaper needs swaybg (xbps-install swaybg / pacman -S swaybg)") }];
+        v.push(super::super::panels::dropdown("Fit", "wallpaper_mode", &[("fill (crop)", "fill"), ("fit (with bars)", "fit"), ("stretch", "stretch"), ("center", "center"), ("tile", "tile")], self.config.wallpaper_mode.name()));
+        v.push(choice("None (the theme's background color)", "wallpaper", "", cur));
         let list = wallpapers();
         if list.is_empty() {
-            v.push(head("brak obrazow w ~/Pictures, ~/Pictures/Wallpapers, ~/.local/share/backgrounds"));
+            v.push(head("no images in ~/Pictures, ~/Pictures/Wallpapers, ~/.local/share/backgrounds"));
         }
         for p in list {
             let s = p.display().to_string();
@@ -212,20 +212,20 @@ impl Desktop {
     pub fn devices_entries(&self) -> Vec<Entry> {
         let mut v = vec![self.brightness_entry()];
         let text = out("wpctl", &["status"]);
-        for (section, title) in [("Sinks", "glosniki i sluchawki (Enter ustawia domyslne)"), ("Sources", "mikrofony (Enter ustawia domyslny)")] {
+        for (section, title) in [("Sinks", "speakers and headphones (Enter sets the default)"), ("Sources", "microphones (Enter sets the default)")] {
             v.push(head(title));
             let list = text.as_deref().map(|t| parse_wpctl(t, section)).unwrap_or_default();
             if list.is_empty() {
-                v.push(e("  brak (PipeWire nie dziala albo nic nie podlaczono)", Act::Nop));
+                v.push(e("  none (PipeWire is not running or nothing is connected)", Act::Nop));
             }
             for (id, name, def) in list {
                 v.push(e(&mark(def, &name), Act::Run { cmd: format!("wpctl set-default {id}"), terminal: false }));
             }
         }
-        v.push(head("kamery (Enter pokazuje podglad, wymaga mpv)"));
+        v.push(head("cameras (Enter shows a preview, needs mpv)"));
         let cams = cameras();
         if cams.is_empty() {
-            v.push(e("  brak kamer", Act::Nop));
+            v.push(e("  no cameras", Act::Nop));
         }
         for (dev, name) in cams {
             v.push(e(&format!("  {name} ({dev})"), Act::Run { cmd: format!("mpv --profile=low-latency --untimed av://v4l2:{dev}"), terminal: false }));
@@ -236,7 +236,7 @@ impl Desktop {
     /// Sterowniki: read only, the device and the kernel driver that runs it.
     pub fn drivers_entries(&self) -> Vec<Entry> {
         let list = out("lspci", &["-k"]).map(|t| parse_lspci(&t)).filter(|l| !l.is_empty()).unwrap_or_else(sysfs_pci);
-        let mut v = vec![head(&format!("moduly jadra: {}  urzadzen PCI: {} (tylko do odczytu)", modules_loaded(), list.len()))];
+        let mut v = vec![head(&format!("kernel modules: {}  PCI devices: {} (read only)", modules_loaded(), list.len()))];
         for (slot, name, drv) in list {
             v.push(e(&format!("{slot}  {name}  [{drv}]"), Act::Nop));
         }

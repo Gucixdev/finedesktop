@@ -76,7 +76,7 @@ pub const COLOR_KEYS: [(&str, &str); 12] = [
     ("bar_fg", "Pasek: tekst"),
     ("sel_bg", "Zaznaczenie: tlo"),
     ("sel_fg", "Zaznaczenie: tekst"),
-    ("border_normal", "Ramka"),
+    ("border_normal", "Border"),
     ("border_focus", "Ramka aktywnego okna"),
 ];
 

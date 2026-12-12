@@ -117,37 +117,37 @@ impl Desktop {
 
     pub fn theme_new_entries(&self) -> Vec<Entry> {
         let base = self.theme_draft.as_ref().map(|d| d.theme.clone()).unwrap_or_else(|| self.config.theme.clone());
-        let mut v = vec![head("kolory: Enter wybiera kolor (suwaki albo wpisany #rrggbb), zmiana jest widoczna od razu")];
+        let mut v = vec![head("colors: Enter picks a color (sliders or a typed #rrggbb), the change shows at once")];
         for (k, label) in theme::COLOR_KEYS {
             let c = base.color(k).unwrap_or(base.fg);
             v.push(e(label, Act::Color { key: k, rgb: c }));
         }
-        v.push(head("zapis: wpisz nazwe, Enter zapisuje (Esc wyrzuca zmiany)"));
+        v.push(head("save: type a name, Enter saves (Esc discards the changes)"));
         let q = self.menu_query();
         let name = if q.trim().is_empty() { "custom".to_string() } else { q.trim().to_string() };
         v.push(if theme::valid_name(&name) {
-            e(&format!("Zapisz jako: {name}"), Act::SaveTheme(name))
+            e(&format!("Save as: {name}"), Act::SaveTheme(name))
         } else {
-            e("nazwa: litery, cyfry, - i _ (do 32 znakow)", Act::Nop)
+            e("name: letters, digits, - and _ (up to 32 characters)", Act::Nop)
         });
         v
     }
 
     pub fn color_pick_entries(&self) -> Vec<Entry> {
-        let Some(d) = &self.theme_draft else { return vec![e("brak motywu w edycji", Act::Nop)] };
+        let Some(d) = &self.theme_draft else { return vec![e("no theme being edited", Act::Nop)] };
         let label = theme::COLOR_KEYS.iter().find(|(k, _)| *k == d.key).map_or(d.key, |(_, l)| l);
         let (h, s, v) = d.hsv;
         let mut out = vec![
             head(label),
             e(&theme::hex(d.color()), Act::Swatch(d.color())),
-            e("Odcien", Act::Hsv { ch: 0, val: h, max: 360.0, step: 5.0 }),
-            e("Nasycenie", Act::Hsv { ch: 1, val: s, max: 1.0, step: 0.05 }),
-            e("Jasnosc", Act::Hsv { ch: 2, val: v, max: 1.0, step: 0.05 }),
-            head("albo wpisz kod"),
+            e("Hue", Act::Hsv { ch: 0, val: h, max: 360.0, step: 5.0 }),
+            e("Saturation", Act::Hsv { ch: 1, val: s, max: 1.0, step: 0.05 }),
+            e("Brightness", Act::Hsv { ch: 2, val: v, max: 1.0, step: 0.05 }),
+            head("or type a code"),
         ];
         out.push(match typed_color(&self.menu_query()) {
-            Some(c) => e(&format!("Ustaw {}", theme::hex(c)), Act::SetColor(c)),
-            None => e("wpisz #rrggbb i Enter", Act::Nop),
+            Some(c) => e(&format!("Set {}", theme::hex(c)), Act::SetColor(c)),
+            None => e("type #rrggbb and press Enter", Act::Nop),
         });
         out
     }
@@ -155,14 +155,14 @@ impl Desktop {
     pub fn theme_import_entries(&self) -> Vec<Entry> {
         let mut v = Vec::new();
         let q = self.menu_query();
-        v.push(head("wpisz sciezke do pliku motywu i Enter, albo wybierz znaleziony"));
+        v.push(head("type the path of a theme file and press Enter, or pick one that was found"));
         if !q.trim().is_empty() {
-            v.push(e(&format!("Importuj: {}", q.trim()), Act::ImportTheme(q.trim().into())));
+            v.push(e(&format!("Import: {}", q.trim()), Act::ImportTheme(q.trim().into())));
         }
         let mut found = theme_files();
         found.sort();
         if !found.is_empty() {
-            v.push(head("znalezione (*.theme w ~, ~/Downloads, folderze configu)"));
+            v.push(head("found (*.theme in ~, ~/Downloads, the config folder)"));
             v.extend(found.into_iter().map(|p| e(&p, Act::ImportTheme(p.clone()))));
         }
         v
@@ -242,14 +242,14 @@ impl Desktop {
         };
         let slide = |label: &str, key: &'static str, min: f32, max: f32, step: f32, val: f32| e(label, Act::Slide { key, min, max, step, val });
         vec![
-            head("wyglad"),
-            dropdown("Polozenie", "bar", &[("u gory", "top"), ("na dole", "bottom"), ("ukryty", "off")], bar),
-            dropdown("Zegar", "clock_format", &[("14:05:09", "%H:%M:%S"), ("14:05", "%H:%M"), ("2:05 PM", "%I:%M %p")], &c.clock_format),
-            dropdown("Data", "date_format", &[("2026-11-23", "%Y-%m-%d"), ("23.11.2026", "%d.%m.%Y"), ("pon 23 lis", "%a %d %b")], &c.date_format),
-            head("elementy"),
-            e("Statystyki: cpu gpu ram vram swap dyski (kolor od 60% i 90%)", Act::Toggle { key: "bar_stats", on: c.bar_right.iter().any(|n| n == "stats") }),
+            head("look"),
+            dropdown("Position", "bar", &[("u gory", "top"), ("na dole", "bottom"), ("ukryty", "off")], bar),
+            dropdown("Clock", "clock_format", &[("14:05:09", "%H:%M:%S"), ("14:05", "%H:%M"), ("2:05 PM", "%I:%M %p")], &c.clock_format),
+            dropdown("Date", "date_format", &[("2026-11-23", "%Y-%m-%d"), ("23.11.2026", "%d.%m.%Y"), ("pon 23 lis", "%a %d %b")], &c.date_format),
+            head("items"),
+            e("Statistics: cpu gpu ram vram swap disks (color from 60% and 90%)", Act::Toggle { key: "bar_stats", on: c.bar_right.iter().any(|n| n == "stats") }),
             slide("Wysokosc paska kart (0 = auto)", "tab_height", 0.0, 40.0, 2.0, c.tab_height as f32),
-            slide("Odswiezanie paska (s)", "bar_interval", 1.0, 10.0, 1.0, c.bar_interval as f32),
+            slide("Bar refresh (s)", "bar_interval", 1.0, 10.0, 1.0, c.bar_interval as f32),
         ]
     }
 
@@ -257,33 +257,33 @@ impl Desktop {
     pub fn input_entries(&self) -> Vec<Entry> {
         let c = &self.config;
         let slide = |label: &str, key: &'static str, min: f32, max: f32, step: f32, val: f32| e(label, Act::Slide { key, min, max, step, val });
-        let mut v = vec![head("klawiatura")];
-        v.push(dropdown("Uklad", "kb_layout", &[("polski", "pl"), ("angielski (US)", "us"), ("angielski (GB)", "gb"), ("niemiecki", "de"), ("polski + US", "pl,us")], &c.kb_layout));
+        let mut v = vec![head("keyboard")];
+        v.push(dropdown("Layout", "kb_layout", &[("polski", "pl"), ("angielski (US)", "us"), ("angielski (GB)", "gb"), ("niemiecki", "de"), ("polski + US", "pl,us")], &c.kb_layout));
         v.push(dropdown(
             "Przelaczanie i klawisze",
             "kb_options",
             &[("zadne", ""), ("Alt+Shift przelacza uklad", "grp:alt_shift_toggle"), ("Win+Spacja przelacza uklad", "grp:win_space_toggle"), ("Caps Lock przelacza uklad", "grp:caps_toggle"), ("Caps Lock jako Escape", "caps:escape"), ("Caps Lock jako Ctrl", "ctrl:nocaps")],
             &c.kb_options,
         ));
-        v.push(head("powtarzanie klawiszy"));
+        v.push(head("key repeat"));
         v.push(slide("Szybkosc (znaki na sekunde)", "kb_repeat_rate", 5.0, 60.0, 5.0, c.kb_repeat_rate as f32));
         v.push(slide("Opoznienie (ms)", "kb_repeat_delay", 100.0, 800.0, 50.0, c.kb_repeat_delay as f32));
-        v.push(head("mysz i touchpad (nowe ustawienia dzialaja od razu na podlaczonych urzadzeniach)"));
+        v.push(head("mouse and touchpad (new settings apply at once to connected devices)"));
         v.push(slide("Szybkosc wskaznika", "pointer_speed", -1.0, 1.0, 0.1, c.pointer_speed));
-        v.push(e("Naturalne przewijanie", Act::Toggle { key: "natural_scroll", on: c.natural_scroll }));
-        v.push(e("Dotkniecie klika (touchpad)", Act::Toggle { key: "tap_to_click", on: c.tap_to_click }));
-        v.push(e("Fokus za myszka", Act::Toggle { key: "focus_follows_mouse", on: c.focus_follows_mouse }));
-        v.push(head("mysz i touchpad: wiecej"));
-        v.push(dropdown("Przyspieszenie", "accel_profile", &[("adaptacyjne", "adaptive"), ("plaskie (bez przyspieszenia, do gier)", "flat")], if c.accel_flat { "flat" } else { "adaptive" }));
-        v.push(e("Mysz dla leworecznych (zamienione przyciski)", Act::Toggle { key: "left_handed", on: c.left_handed }));
-        v.push(e("Srodkowy przycisk z dwoch naraz", Act::Toggle { key: "middle_emulation", on: c.middle_emulation }));
-        v.push(e("Touchpad: wylacz podczas pisania", Act::Toggle { key: "disable_while_typing", on: c.disable_while_typing }));
+        v.push(e("Natural scrolling", Act::Toggle { key: "natural_scroll", on: c.natural_scroll }));
+        v.push(e("Tap to click (touchpad)", Act::Toggle { key: "tap_to_click", on: c.tap_to_click }));
+        v.push(e("Focus follows mouse", Act::Toggle { key: "focus_follows_mouse", on: c.focus_follows_mouse }));
+        v.push(head("mouse and touchpad: more"));
+        v.push(dropdown("Acceleration", "accel_profile", &[("adaptacyjne", "adaptive"), ("plaskie (bez przyspieszenia, do gier)", "flat")], if c.accel_flat { "flat" } else { "adaptive" }));
+        v.push(e("Left-handed mouse (swapped buttons)", Act::Toggle { key: "left_handed", on: c.left_handed }));
+        v.push(e("Middle button from two at once", Act::Toggle { key: "middle_emulation", on: c.middle_emulation }));
+        v.push(e("Touchpad: off while typing", Act::Toggle { key: "disable_while_typing", on: c.disable_while_typing }));
         v
     }
 
     /// Ekrany: resolution and refresh, place, off.
     pub fn screens_entries(&self) -> Vec<Entry> {
-        let mut v = vec![head("zmiany wchodza po `finedesktop ctl session restart` (zapisane w config)")];
+        let mut v = vec![head("changes apply after `finedesktop ctl session restart` (saved in the config)")];
         let geos: Vec<(String, (i32, i32), (i32, i32))> = self
             .mons
             .iter()
@@ -296,7 +296,7 @@ impl Desktop {
             let (name, at, size) = geos[mi].clone();
             let cur = m.output.current_mode();
             let hz = cur.map_or(0, |c| (c.refresh as f32 / 1000.0).round() as i32);
-            v.push(head(&format!("{name}: {}x{}@{hz}  pozycja {},{}", size.0, size.1, at.0, at.1)));
+            v.push(head(&format!("{name}: {hz}x{}@{}  position {},{}", size.0, size.1, at.0, at.1)));
             let mut modes: Vec<outputs::ModeInfo> = m.output.modes().iter().map(|m| (m.size.w, m.size.h, m.refresh)).collect();
             modes.sort_by_key(|m| std::cmp::Reverse((m.0 * m.1, m.2)));
             modes.dedup_by_key(|m| (m.0, m.1, (m.2 as f32 / 1000.0).round() as i32));
@@ -304,41 +304,41 @@ impl Desktop {
             let cur_label = cur.map(|c| outputs::mode_label((c.size.w, c.size.h, c.refresh))).unwrap_or_default();
             let sel = labels.iter().position(|l| *l == cur_label).unwrap_or(0);
             let options = labels.iter().take(60).map(|l| e(&mark(*l == cur_label, l), Act::Out(format!("{name} mode={l}")))).collect();
-            v.push(Entry { icon: None, label: format!("{name}: rozdzielczosc i odswiezanie"), act: Act::Choice { cur: cur_label, sel, options } });
+            v.push(Entry { icon: None, label: format!("{name}: resolution and refresh rate"), act: Act::Choice { cur: cur_label, sel, options } });
             let mut places = Vec::new();
             for (oi, (oname, oat, osize)) in geos.iter().enumerate() {
                 if oi == mi {
                     continue;
                 }
-                for (side, label) in [("right", "na prawo od"), ("left", "na lewo od"), ("above", "nad"), ("below", "pod")] {
+                for (side, label) in [("right", "right of"), ("left", "left of"), ("above", "above"), ("below", "below")] {
                     let p = outputs::place(side, *oat, *osize, size);
                     places.push(e(&format!("{label} {oname}"), Act::Out(format!("{name} pos={},{}", p.0, p.1))));
                 }
             }
             if !places.is_empty() {
-                v.push(Entry { icon: None, label: format!("{name}: polozenie"), act: Act::Choice { cur: format!("{},{}", at.0, at.1), sel: 0, options: places } });
+                v.push(Entry { icon: None, label: format!("{name}: position"), act: Act::Choice { cur: format!("{},{}", at.0, at.1), sel: 0, options: places } });
             }
             if geos.len() > 1 {
-                v.push(e(&format!("Wylacz {name}"), Act::Out(format!("{name} off"))));
+                v.push(e(&format!("Turn off {name}"), Act::Out(format!("{name} off"))));
             }
         }
         for o in self.config.outputs.iter().filter(|o| o.off && !geos.iter().any(|g| g.0 == o.name)) {
-            v.push(e(&format!("Wlacz {}", o.name), Act::Out(format!("{} on", o.name))));
+            v.push(e(&format!("Turn on {}", o.name), Act::Out(format!("{} on", o.name))));
         }
         v.push(self.brightness_entry());
-        v.push(head("zaawansowane (DRM; zmiany ekranow wchodza po restarcie sesji, FPS i tearing od razu)"));
+        v.push(head("advanced (DRM; screen changes apply after a session restart, FPS and tearing at once)"));
         for m in &self.mons {
             let name = m.output.name();
             let cur = self.config.outputs.iter().find(|o| o.name == name).and_then(|o| o.vrr);
-            let cur_s = match cur { Some(true) => "wlaczone", Some(false) => "wylaczone", None => "jak w sterowniku" };
+            let cur_s = match cur { Some(true) => "on", Some(false) => "off", None => "as the driver has it" };
             let options = vec![
-                e(&mark(cur == Some(true), "wlaczone (FreeSync / G-Sync, gdy ekran umie)"), Act::Out(format!("{name} vrr=on"))),
-                e(&mark(cur == Some(false), "wylaczone"), Act::Out(format!("{name} vrr=off"))),
+                e(&mark(cur == Some(true), "on (FreeSync / G-Sync, when the screen supports it)"), Act::Out(format!("{name} vrr=on"))),
+                e(&mark(cur == Some(false), "off"), Act::Out(format!("{name} vrr=off"))),
             ];
-            v.push(Entry { icon: None, label: format!("{name}: zmienne odswiezanie (VRR)"), act: Act::Choice { cur: cur_s.into(), sel: if cur == Some(false) { 1 } else { 0 }, options } });
+            v.push(Entry { icon: None, label: format!("{name}: variable refresh rate (VRR)"), act: Act::Choice { cur: cur_s.into(), sel: if cur == Some(false) { 1 } else { 0 }, options } });
         }
-        v.push(e("Limit klatek (FPS): 0 = co odswiezenie", Act::Slide { key: "max_fps", min: 0.0, max: 360.0, step: 15.0, val: self.config.max_fps as f32 }));
-        v.push(e("Bez czekania na vblank (tearing, mniejsze opoznienie)", Act::Toggle { key: "tearing", on: self.config.tearing }));
+        v.push(e("Frame limit (FPS): 0 = every refresh", Act::Slide { key: "max_fps", min: 0.0, max: 360.0, step: 15.0, val: self.config.max_fps as f32 }));
+        v.push(e("No waiting for vblank (tearing, lower latency)", Act::Toggle { key: "tearing", on: self.config.tearing }));
         v
     }
 

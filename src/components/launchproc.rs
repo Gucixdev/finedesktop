@@ -107,14 +107,14 @@ fn entries() -> Vec<Entry> {
     let mut v = Vec::new();
     let apps = super::apps::scan();
     if !apps.is_empty() {
-        v.push(menu::head("Aplikacje"));
+        v.push(menu::head("Apps"));
         v.extend(apps.iter().map(|a| Entry { icon: Some(a.icon.clone()).filter(|i| !i.is_empty()), label: a.name.clone(), act: Act::Run { cmd: a.exec.clone(), terminal: a.terminal } }));
     }
-    v.push(menu::head("Zasilanie"));
+    v.push(menu::head("Power"));
     v.extend(menu::POWER.iter().map(|s| menu::e(&format!("power: {s}"), Act::Ctl(format!("session {s}")))));
     v.push(menu::head("Backup"));
     v.extend(menu::backup_entries());
-    v.push(menu::head("Polecenia"));
+    v.push(menu::head("Commands"));
     v.extend(super::launcher::commands().into_iter().map(|c| Entry { icon: None, label: c.clone(), act: Act::Run { cmd: c, terminal: false } }));
     v
 }
@@ -167,7 +167,7 @@ impl Model {
         self.files.clear();
         let hits = (self.find)(self.query.trim());
         if !hits.is_empty() {
-            self.files.push(menu::head("Pliki"));
+            self.files.push(menu::head("Files"));
             self.files.extend(hits);
         }
     }
@@ -355,7 +355,7 @@ mod tests {
     }
 
     fn model() -> Model {
-        let mut m = Model::new(vec![menu::head("Aplikacje"), run("Firefox"), run("Files"), run("Kitty"), menu::head("Polecenia"), run("fish"), run("zfs")]);
+        let mut m = Model::new(vec![menu::head("Apps"), run("Firefox"), run("Files"), run("Kitty"), menu::head("Commands"), run("fish"), run("zfs")]);
         m.find = |_| Vec::new();
         m
     }
@@ -381,23 +381,23 @@ mod tests {
 
     #[test]
     fn nothing_typed_lists_every_section() {
-        assert_eq!(labels(&model()), ["[Aplikacje]", "Firefox", "Files", "Kitty", "[Polecenia]", "fish", "zfs"]);
+        assert_eq!(labels(&model()), ["[Apps]", "Firefox", "Files", "Kitty", "[Commands]", "fish", "zfs"]);
     }
 
     #[test]
     fn the_text_filters_and_a_section_with_nothing_left_loses_its_title() {
         let mut m = model();
         typing(&mut m, "fi");
-        assert_eq!(labels(&m), ["[Aplikacje]", "Firefox", "Files", "[Polecenia]", "fish"]);
+        assert_eq!(labels(&m), ["[Apps]", "Firefox", "Files", "[Commands]", "fish"]);
         typing(&mut m, "re");
-        assert_eq!(labels(&m), ["[Aplikacje]", "Firefox"]);
+        assert_eq!(labels(&m), ["[Apps]", "Firefox"]);
     }
 
     #[test]
     fn a_name_that_starts_with_the_word_comes_before_one_that_only_has_it() {
         let mut m = model();
         typing(&mut m, "fs");
-        assert_eq!(labels(&m), ["[Polecenia]", "zfs"]);
+        assert_eq!(labels(&m), ["[Commands]", "zfs"]);
         let mut m = Model::new(vec![menu::head("A"), run("xfi"), run("fia")]);
         m.find = |_| Vec::new();
         typing(&mut m, "fi");

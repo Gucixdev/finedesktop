@@ -1,0 +1,608 @@
+# finedesktop interface text, . msgid is the English text of the menus; a {} is a part that changes
+# (a screen name, a number): the same {}s must be in msgstr. Edit with Poedit, Lokalize or a text editor;
+# `msgfmt --check -o /dev/null FILE` checks the syntax.
+msgid ""
+msgstr ""
+"Project-Id-Version: finedesktop\n"
+"Language: template\n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Menu"
+msgstr ""
+
+msgid "Apps"
+msgstr ""
+
+msgid "All"
+msgstr ""
+
+msgid "Run"
+msgstr ""
+
+msgid "Games"
+msgstr ""
+
+msgid "Scripts"
+msgstr ""
+
+msgid "Clipboard"
+msgstr ""
+
+msgid "Calculator"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Power"
+msgstr ""
+
+msgid "General"
+msgstr ""
+
+msgid "Notifications"
+msgstr ""
+
+msgid "Trash"
+msgstr ""
+
+msgid "Config and engines"
+msgstr ""
+
+msgid "Preferred apps"
+msgstr ""
+
+msgid "Theme"
+msgstr ""
+
+msgid "Mode"
+msgstr ""
+
+msgid "Layout"
+msgstr ""
+
+msgid "Window layout"
+msgstr ""
+
+msgid "Fonts"
+msgstr ""
+
+msgid "Bar"
+msgstr ""
+
+msgid "Sound"
+msgstr ""
+
+msgid "Shortcuts"
+msgstr ""
+
+msgid "Autostart"
+msgstr ""
+
+msgid "Keyboard and mouse"
+msgstr ""
+
+msgid "Screens"
+msgstr ""
+
+msgid "Wallpaper"
+msgstr ""
+
+msgid "Devices"
+msgstr ""
+
+msgid "Devices: speakers, microphones, cameras, brightness"
+msgstr ""
+
+msgid "Drivers"
+msgstr ""
+
+msgid "Updates"
+msgstr ""
+
+msgid "Cleanup"
+msgstr ""
+
+msgid "Disk cleanup"
+msgstr ""
+
+msgid "Create theme"
+msgstr ""
+
+msgid "Color"
+msgstr ""
+
+msgid "Import theme"
+msgstr ""
+
+msgid "Look"
+msgstr ""
+
+msgid "Input"
+msgstr ""
+
+msgid "Hardware"
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Choose"
+msgstr ""
+
+msgid "open: {}"
+msgstr ""
+
+msgid "Commands"
+msgstr ""
+
+msgid "type an expression, Enter copies the result"
+msgstr ""
+
+msgid "Reload config"
+msgstr ""
+
+msgid "Reload engines"
+msgstr ""
+
+msgid "Edit config"
+msgstr ""
+
+msgid "what opens each file type"
+msgstr ""
+
+msgid "light / dark"
+msgstr ""
+
+msgid "Toggle light / dark"
+msgstr ""
+
+msgid "custom"
+msgstr ""
+
+msgid "Create theme (colors from a palette)"
+msgstr ""
+
+msgid "Import theme from a file"
+msgstr ""
+
+msgid "space toggles, left/right arrows move the slider"
+msgstr ""
+
+msgid "Focus follows mouse"
+msgstr ""
+
+msgid "Mouse follows focus"
+msgstr ""
+
+msgid "Restore apps after a restart"
+msgstr ""
+
+msgid "Bar widgets"
+msgstr ""
+
+msgid "Welcome panel"
+msgstr ""
+
+msgid "Menu stays open after launching (Esc closes it)"
+msgstr ""
+
+msgid "Rounded screen corners"
+msgstr ""
+
+msgid "Corner radius (px)"
+msgstr ""
+
+msgid "animations"
+msgstr ""
+
+msgid "Animations"
+msgstr ""
+
+msgid "Animation speed (1 = default)"
+msgstr ""
+
+msgid "Bounce (0 = no overshoot)"
+msgstr ""
+
+msgid "windows"
+msgstr ""
+
+msgid "Gap between windows"
+msgstr ""
+
+msgid "Border"
+msgstr ""
+
+msgid "Master window width"
+msgstr ""
+
+msgid "Master windows"
+msgstr ""
+
+msgid "system"
+msgstr ""
+
+msgid "No waiting for vblank (tearing, DRM only)"
+msgstr ""
+
+msgid "Workspaces (more at once, fewer after a restart)"
+msgstr ""
+
+msgid "Low battery warning (%)"
+msgstr ""
+
+msgid "look"
+msgstr ""
+
+msgid "Font scale"
+msgstr ""
+
+msgid "Bar refresh (s)"
+msgstr ""
+
+msgid "global font: bar, menu, titles and terminal (when fontconfig knows it)"
+msgstr ""
+
+msgid "size"
+msgstr ""
+
+msgid "Files"
+msgstr ""
+
+msgid "syntax error"
+msgstr ""
+
+msgid "runs in a terminal; the system asks for the password itself"
+msgstr ""
+
+msgid "Check for updates ({})"
+msgstr ""
+
+msgid "Update the system ({})"
+msgstr ""
+
+msgid "No package manager found (xbps, pacman, apt, dnf, zypper, apk)"
+msgstr ""
+
+msgid "Update Flatpaks"
+msgstr ""
+
+msgid "Update Rust (rustup)"
+msgstr ""
+
+msgid "cleaner shows what will go and asks once; nothing is deleted before you confirm"
+msgstr ""
+
+msgid "Find unneeded files and tidy up (cleaner)"
+msgstr ""
+
+msgid "What takes up space: ~ (du, the 15 largest)"
+msgstr ""
+
+msgid "cleaner is not installed (Gucixdev/bash: src/cleaner); add it to PATH"
+msgstr ""
+
+msgid "Blueman is not installed (blueman-manager is not in PATH)"
+msgstr ""
+
+msgid "Blueman panels open as windows"
+msgstr ""
+
+msgid "colors: Enter picks a color (sliders or a typed #rrggbb), the change shows at once"
+msgstr ""
+
+msgid "save: type a name, Enter saves (Esc discards the changes)"
+msgstr ""
+
+msgid "Save as: {}"
+msgstr ""
+
+msgid "name: letters, digits, - and _ (up to 32 characters)"
+msgstr ""
+
+msgid "no theme being edited"
+msgstr ""
+
+msgid "Hue"
+msgstr ""
+
+msgid "Saturation"
+msgstr ""
+
+msgid "Brightness"
+msgstr ""
+
+msgid "or type a code"
+msgstr ""
+
+msgid "Set {}"
+msgstr ""
+
+msgid "type #rrggbb and press Enter"
+msgstr ""
+
+msgid "type the path of a theme file and press Enter, or pick one that was found"
+msgstr ""
+
+msgid "Import: {}"
+msgstr ""
+
+msgid "found (*.theme in ~, ~/Downloads, the config folder)"
+msgstr ""
+
+msgid "Position"
+msgstr ""
+
+msgid "Clock"
+msgstr ""
+
+msgid "Date"
+msgstr ""
+
+msgid "items"
+msgstr ""
+
+msgid "Statistics: cpu gpu ram vram swap disks (color from 60% and 90%)"
+msgstr ""
+
+msgid "keyboard"
+msgstr ""
+
+msgid "key repeat"
+msgstr ""
+
+msgid "mouse and touchpad (new settings apply at once to connected devices)"
+msgstr ""
+
+msgid "Natural scrolling"
+msgstr ""
+
+msgid "Tap to click (touchpad)"
+msgstr ""
+
+msgid "mouse and touchpad: more"
+msgstr ""
+
+msgid "Acceleration"
+msgstr ""
+
+msgid "Left-handed mouse (swapped buttons)"
+msgstr ""
+
+msgid "Middle button from two at once"
+msgstr ""
+
+msgid "Touchpad: off while typing"
+msgstr ""
+
+msgid "changes apply after `finedesktop ctl session restart` (saved in the config)"
+msgstr ""
+
+msgid "{}: {}x{}@{}  position {},{}"
+msgstr ""
+
+msgid "{}: resolution and refresh rate"
+msgstr ""
+
+msgid "right of {}"
+msgstr ""
+
+msgid "left of {}"
+msgstr ""
+
+msgid "above {}"
+msgstr ""
+
+msgid "below {}"
+msgstr ""
+
+msgid "{}: position"
+msgstr ""
+
+msgid "Turn off {}"
+msgstr ""
+
+msgid "Turn on {}"
+msgstr ""
+
+msgid "advanced (DRM; screen changes apply after a session restart, FPS and tearing at once)"
+msgstr ""
+
+msgid "{}: variable refresh rate (VRR)"
+msgstr ""
+
+msgid "on (FreeSync / G-Sync, when the screen supports it)"
+msgstr ""
+
+msgid "on"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid "as the driver has it"
+msgstr ""
+
+msgid "Frame limit (FPS): 0 = every refresh"
+msgstr ""
+
+msgid "No waiting for vblank (tearing, lower latency)"
+msgstr ""
+
+msgid "sound: left/right volume, Enter mutes"
+msgstr ""
+
+msgid "Mute {}"
+msgstr ""
+
+msgid "{}: no device"
+msgstr ""
+
+msgid "Screen brightness"
+msgstr ""
+
+msgid "Screen brightness: no backlight the system can control (monitor: its own buttons or ddcutil)"
+msgstr ""
+
+msgid "wallpaper: the choice is saved in the config (wallpaper = PATH)"
+msgstr ""
+
+msgid "the wallpaper needs swaybg (xbps-install swaybg / pacman -S swaybg)"
+msgstr ""
+
+msgid "Fit"
+msgstr ""
+
+msgid "fill (crop)"
+msgstr ""
+
+msgid "fit (with bars)"
+msgstr ""
+
+msgid "stretch"
+msgstr ""
+
+msgid "center"
+msgstr ""
+
+msgid "tile"
+msgstr ""
+
+msgid "None (the theme's background color)"
+msgstr ""
+
+msgid "no images in ~/Pictures, ~/Pictures/Wallpapers, ~/.local/share/backgrounds"
+msgstr ""
+
+msgid "speakers and headphones (Enter sets the default)"
+msgstr ""
+
+msgid "microphones (Enter sets the default)"
+msgstr ""
+
+msgid "  none (PipeWire is not running or nothing is connected)"
+msgstr ""
+
+msgid "cameras (Enter shows a preview, needs mpv)"
+msgstr ""
+
+msgid "  no cameras"
+msgstr ""
+
+msgid "kernel modules: {}  PCI devices: {} (read only)"
+msgstr ""
+
+msgid "(system default)"
+msgstr ""
+
+msgid "do not disturb: stored and logged, no bar or hook (critical ones get through)"
+msgstr ""
+
+msgid "Do not disturb"
+msgstr ""
+
+msgid "Snooze: {} min left"
+msgstr ""
+
+msgid "Turn snooze off"
+msgstr ""
+
+msgid "no notifications (ctl notify send -a APP TEXT; programs over D-Bus: session/nottsd)"
+msgstr ""
+
+msgid "  turn notifications on for {}"
+msgstr ""
+
+msgid "  mute {}"
+msgstr ""
+
+msgid "  clear {}"
+msgstr ""
+
+msgid "  log of {}"
+msgstr ""
+
+msgid "everything"
+msgstr ""
+
+msgid "Clear the whole history"
+msgstr ""
+
+msgid "Add shortcut: {}"
+msgstr ""
+
+msgid "type `mod+x, action` to add a shortcut, or a word to search; Enter on a shortcut removes it"
+msgstr ""
+
+msgid "shortcuts"
+msgstr ""
+
+msgid "files in the autostart folder: on = executable, space toggles"
+msgstr ""
+
+msgid "(empty folder; put a script there)"
+msgstr ""
+
+msgid "`exec =` lines of the config (edit the config)"
+msgstr ""
+
+msgid "now"
+msgstr ""
+
+msgid "Run everything again"
+msgstr ""
+
+msgid "Language"
+msgstr ""
+
+msgid "automatic (system language)"
+msgstr ""
+
+msgid "no scripts: put executables in <config dir>/scripts/"
+msgstr ""
+
+msgid "backup: put executables in <config dir>/backup/"
+msgstr ""
+
+msgid "cliphist is not installed or empty"
+msgstr ""
+
+msgid "trash is empty (ctl trash PATH)"
+msgstr ""
+
+msgid "top"
+msgstr ""
+
+msgid "bottom"
+msgstr ""
+
+msgid "lock"
+msgstr ""
+
+msgid "logout"
+msgstr ""
+
+msgid "suspend"
+msgstr ""
+
+msgid "hibernate"
+msgstr ""
+
+msgid "reboot"
+msgstr ""
+
+msgid "poweroff"
+msgstr ""
+
+msgid "power: {}"
+msgstr ""
+
