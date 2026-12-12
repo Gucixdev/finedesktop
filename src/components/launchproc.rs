@@ -118,6 +118,9 @@ fn entries() -> Vec<Entry> {
     }
     v.push(menu::head("Power"));
     v.extend(menu::POWER.iter().map(|s| menu::e(&format!("power: {s}"), Act::Ctl(format!("session {s}")))));
+    // the panels of the desktop itself: the launcher closes and the menu panel opens on the page
+    v.push(menu::head("Settings"));
+    v.extend([("Settings", "settings"), ("Screens", "screens"), ("Sound", "audio"), ("Theme", "themes"), ("Layout", "layouts")].map(|(l, id)| menu::e(l, Act::Ctl(format!("menu open {id}")))));
     v.push(menu::head("Backup"));
     v.extend(menu::backup_entries());
     v.push(menu::head("Commands"));
@@ -597,6 +600,7 @@ mod tests {
         let v = entries();
         assert!(v.iter().any(|e| e.label == "power: lock" && matches!(&e.act, Act::Ctl(l) if l == "session lock")));
         assert!(v.iter().any(|e| e.label == "sh"), "PATH commands are listed");
+        assert!(v.iter().any(|e| e.label == "Screens" && matches!(&e.act, Act::Ctl(l) if l == "menu open screens")), "the desktop panels are listed");
     }
 
     #[test]

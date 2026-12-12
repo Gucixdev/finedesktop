@@ -296,7 +296,7 @@ impl Desktop {
             let (name, at, size) = geos[mi].clone();
             let cur = m.output.current_mode();
             let hz = cur.map_or(0, |c| (c.refresh as f32 / 1000.0).round() as i32);
-            v.push(head(&format!("{name}: {hz}x{}@{}  position {},{}", size.0, size.1, at.0, at.1)));
+            v.push(head(&format!("{name}: {}x{}@{hz}  position {},{}", size.0, size.1, at.0, at.1)));
             let mut modes: Vec<outputs::ModeInfo> = m.output.modes().iter().map(|m| (m.size.w, m.size.h, m.refresh)).collect();
             modes.sort_by_key(|m| std::cmp::Reverse((m.0 * m.1, m.2)));
             modes.dedup_by_key(|m| (m.0, m.1, (m.2 as f32 / 1000.0).round() as i32));
