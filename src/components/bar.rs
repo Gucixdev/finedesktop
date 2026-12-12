@@ -267,7 +267,7 @@ pub(super) fn items(c: &Config, m: &Facts, sh: &widgets::Shared) -> Zones {
         // every connected Bluetooth device with its battery: "Headphones 70%", red from 15 %
         "bt" => {
             for (alias, bat) in &sh.bt {
-                let name: String = alias.chars().take(16).collect();
+                let name = bt_short(alias);
                 match bat {
                     Some(p) => out.push(it(format!("{name} {p}%"), if *p <= 15 { t.err } else if *p <= 30 { t.warn } else { t.fg })),
                     None => out.push(it(name, t.fg)),
@@ -401,6 +401,13 @@ impl Desktop {
 }
 
 /// Elements to draw above the windows of `output`, topmost first.
+/// "Razer Barracuda X (BT)" -> "Razer Barracuda X": a trailing "(BT)" / "(LE)" tag is noise on a bar, long names are cut at 20 cells.
+fn bt_short(alias: &str) -> String {
+    let a = alias.trim();
+    let a = a.strip_suffix("(BT)").or_else(|| a.strip_suffix("(LE)")).unwrap_or(a).trim_end();
+    a.chars().take(20).collect::<String>().trim_end().to_string()
+}
+
 pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) -> Vec<Ov> {
     // the login panel replaces everything; a backend then leaves the windows and layers out too
     if state.login.is_some() {
@@ -757,5 +764,16 @@ mod tests {
         let br = corner_px(r, true, true);
         assert_eq!(br[((r * r - 1) * 4 + 3) as usize], 255);
         assert_eq!(corner_px(r, true, false)[(r - 1) as usize * 4 + 3], 255);
+    }
+}
+
+#[cfg(test)]
+mod bt_short_tests {
+    use super::bt_short;
+    #[test]
+    fn strips_tag_and_cuts() {
+        assert_eq!(bt_short("Razer Barracuda X (BT)"), "Razer Barracuda X");
+        assert_eq!(bt_short("Mouse"), "Mouse");
+        assert_eq!(bt_short("A very long headphones name indeed"), "A very long headphon");
     }
 }
