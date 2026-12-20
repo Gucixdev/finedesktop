@@ -18,6 +18,7 @@
 //!   gamma     asks every screen for a gamma control (wlr-gamma-control) and sets a red-only ramp; prints "gamma NAME size N" or "gamma failed"
 //!   foreign-export  a toplevel that exports itself (xdg-foreign v2) and prints "foreign handle H"
 //!   foreign-import  a toplevel that makes the window with the handle in $PROBE_HANDLE its parent (as a portal's file chooser does)
+//!   wlrcopy   wlr-screencopy of every screen into a shm buffer; prints "wlrcopy N buffer FMT WxH stride S", then "wlrcopy N ready WxH nonblack=P" (percent) or "wlrcopy N failed"; env PROBE_REGION=x,y,w,h (screen 0 only), PROBE_DAMAGE=1 (copy_with_damage), PROBE_TWICE=1 (copy the frame twice: a protocol error), PROBE_BADSIZE=1 (a buffer one pixel too narrow: a protocol error)
 //!   gamma-short  the same, but writes a table that is too short: the desktop must answer with a protocol error
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
 
@@ -30,6 +31,7 @@ use wayland_client::{
     },
 };
 use wayland_protocols_wlr::gamma_control::v1::client::{zwlr_gamma_control_manager_v1, zwlr_gamma_control_v1};
+use wayland_protocols_wlr::screencopy::v1::client::{zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1};
 use wayland_protocols::xdg::foreign::zv2::client::{zxdg_exported_v2, zxdg_exporter_v2, zxdg_imported_v2, zxdg_importer_v2};
 use wayland_protocols::{
     wp::{
@@ -502,12 +504,148 @@ fn gamma_probe(conn: &Connection, short: bool, secs: u64) {
     say("gamma done");
 }
 
+/// The wlr-screencopy probe.
+struct W {
+    info: Vec<Option<(u32, u32, u32, u32)>>,
+    ready: Vec<Option<bool>>,
+}
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for W {
+    fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+}
+delegate_noop!(W: ignore wl_output::WlOutput);
+delegate_noop!(W: ignore wl_shm::WlShm);
+delegate_noop!(W: wl_shm_pool::WlShmPool);
+delegate_noop!(W: ignore wl_buffer::WlBuffer);
+delegate_noop!(W: zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1);
+impl Dispatch<zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1, usize> for W {
+    fn event(w: &mut Self, _: &zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1, e: zwlr_screencopy_frame_v1::Event, i: &usize, _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            zwlr_screencopy_frame_v1::Event::Buffer { format, width, height, stride } => {
+                let f = match format {
+                    WEnum::Value(f) => f as u32,
+                    WEnum::Unknown(u) => u,
+                };
+                w.info[*i] = Some((f, width, height, stride));
+            }
+            zwlr_screencopy_frame_v1::Event::Ready { .. } => w.ready[*i] = Some(true),
+            zwlr_screencopy_frame_v1::Event::Failed => w.ready[*i] = Some(false),
+            _ => {}
+        }
+    }
+}
+
+fn wlrcopy_probe(conn: &Connection) {
+    use std::os::fd::FromRawFd;
+    use std::os::unix::fs::FileExt;
+    let (globals, mut queue) = registry_queue_init::<W>(conn).unwrap();
+    let qh = queue.handle();
+    let (Ok(mgr), Ok(shm)) = (
+        globals.bind::<zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1, _, _>(&qh, 1..=3, ()),
+        globals.bind::<wl_shm::WlShm, _, _>(&qh, 1..=1, ()),
+    ) else {
+        say("error: no zwlr_screencopy_manager_v1");
+        std::process::exit(2);
+    };
+    let outs: Vec<wl_output::WlOutput> = globals
+        .contents()
+        .clone_list()
+        .into_iter()
+        .filter(|g| g.interface == "wl_output")
+        .map(|g| globals.registry().bind(g.name, g.version.min(4), &qh, ()))
+        .collect();
+    let region: Option<Vec<i32>> = std::env::var("PROBE_REGION").ok().map(|r| r.split(',').filter_map(|v| v.parse().ok()).collect());
+    let (damage, twice, bad) = (std::env::var("PROBE_DAMAGE").is_ok(), std::env::var("PROBE_TWICE").is_ok(), std::env::var("PROBE_BADSIZE").is_ok());
+    // PROBE_CROP=x,y,w,h: one more frame of screen 0, a region, compared with the same pixels of the whole frame
+    let crop: Option<Vec<i32>> = std::env::var("PROBE_CROP").ok().map(|r| r.split(',').filter_map(|v| v.parse().ok()).collect());
+    let mut reqs: Vec<(usize, Option<Vec<i32>>)> = (0..outs.len()).map(|i| (i, if i == 0 { region.clone() } else { None })).collect();
+    if crop.is_some() {
+        reqs.push((0, crop.clone()));
+    }
+    let mut w = W { info: vec![None; reqs.len()], ready: vec![None; reqs.len()] };
+    let frames: Vec<_> = reqs
+        .iter()
+        .enumerate()
+        .map(|(j, (i, r))| match r {
+            Some(r) if r.len() == 4 => mgr.capture_output_region(0, &outs[*i], r[0], r[1], r[2], r[3], &qh, j),
+            _ => mgr.capture_output(0, &outs[*i], &qh, j),
+        })
+        .collect();
+    queue.roundtrip(&mut w).unwrap();
+    let mut files = Vec::new();
+    let mut keep = Vec::new();
+    for (i, f) in frames.iter().enumerate() {
+        let Some((fmt, width, height, stride)) = w.info[i] else {
+            say(&format!("wlrcopy {i} failed"));
+            files.push(None);
+            continue;
+        };
+        say(&format!("wlrcopy {i} buffer {fmt} {width}x{height} stride {stride}"));
+        let name = std::ffi::CString::new("wlprobe-copy").unwrap();
+        // SAFETY: memfd_create returns a fresh fd that this File then owns.
+        let file = unsafe {
+            let fd = libc::memfd_create(name.as_ptr(), 0);
+            assert!(fd >= 0, "memfd_create");
+            std::fs::File::from_raw_fd(fd)
+        };
+        let size = (stride * height) as u64;
+        file.set_len(size).unwrap();
+        let pool = shm.create_pool(file.as_fd(), size as i32, &qh, ());
+        let wfmt = if fmt == 0 { wl_shm::Format::Argb8888 } else if fmt == 1 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Xrgb8888 };
+        let buf = pool.create_buffer(0, (width - u32::from(bad)) as i32, height as i32, stride as i32, wfmt, &qh, ());
+        if damage { f.copy_with_damage(&buf) } else { f.copy(&buf) }
+        if twice {
+            f.copy(&buf);
+        }
+        files.push(Some((file, width, height, stride)));
+        keep.push((pool, buf));
+    }
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_secs(5) && files.iter().enumerate().any(|(i, f)| f.is_some() && w.ready[i].is_none()) {
+        if let Err(e) = queue.roundtrip(&mut w) {
+            say(&format!("wlrcopy error: {e}"));
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for (i, f) in files.iter().enumerate() {
+        let Some((file, width, height, stride)) = f else { continue };
+        match w.ready[i] {
+            Some(true) => {
+                let mut bytes = vec![0u8; (stride * height) as usize];
+                file.read_exact_at(&mut bytes, 0).unwrap();
+                let mut lit = 0usize;
+                for row in bytes.chunks(*stride as usize) {
+                    lit += row[..*width as usize * 4].chunks_exact(4).filter(|p| p[0] != 0 || p[1] != 0 || p[2] != 0).count();
+                }
+                say(&format!("wlrcopy {i} ready {width}x{height} nonblack={}", lit * 100 / (*width as usize * *height as usize)));
+            }
+            Some(false) => say(&format!("wlrcopy {i} failed")),
+            None => say(&format!("wlrcopy {i} no answer")),
+        }
+    }
+    if let (Some(c), Some(Some((full, fw, fh, fs))), Some(Some((part, pw, ph, ps)))) = (&crop, files.first(), files.last()) {
+        let (mut a, mut b) = (vec![0u8; (*fs * *fh) as usize], vec![0u8; (*ps * *ph) as usize]);
+        full.read_exact_at(&mut a, 0).unwrap();
+        part.read_exact_at(&mut b, 0).unwrap();
+        let same = (0..*ph as usize).all(|y| {
+            let from = (c[1] as usize + y) * *fs as usize + c[0] as usize * 4;
+            a[from..from + *pw as usize * 4] == b[y * *ps as usize..][..*pw as usize * 4]
+        });
+        say(&format!("wlrcopy crop {}", if same && c[0] + c[2] <= *fw as i32 { "match" } else { "differs" }));
+    }
+    drop(keep);
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap_or_else(|| "window".into());
     let secs: u64 = args.next().and_then(|s| s.parse().ok()).unwrap_or(8);
     let app_id = args.next().unwrap_or_else(|| "probe.main".into());
     let conn = Connection::connect_to_env().expect("no Wayland display");
+    if mode == "wlrcopy" {
+        wlrcopy_probe(&conn);
+        return;
+    }
     if mode == "gamma" || mode == "gamma-short" {
         gamma_probe(&conn, mode == "gamma-short", secs);
         return;

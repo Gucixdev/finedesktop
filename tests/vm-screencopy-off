@@ -1,0 +1,17 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: CONFIG=tests/vm-screencopy.d SCRIPT=tests/vm-screencopy-off OUTPUTS=1 ./devqemu headless
+# `screencopy = off` hides wlr-screencopy and ext-image-copy-capture from every program.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+probe=$FD_REPO/target/debug/wlprobe
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+g=$("$probe" globals 2>&1)
+grep -q 'wl_compositor' <<< "$g" && ok "the probe sees the desktop's globals" || bad "no globals: $g"
+grep -q 'zwlr_screencopy' <<< "$g" && bad "wlr-screencopy is still offered" || ok "wlr-screencopy is hidden"
+grep -q 'ext_image_copy_capture' <<< "$g" && bad "ext-image-copy-capture is still offered" || ok "ext-image-copy-capture is hidden"
+"$probe" wlrcopy 2>&1 | grep -q 'no zwlr_screencopy' && ok "a program that asks for it is told it is not there" || bad "wlrcopy did not report the missing global"
+[ "$fails" = 0 ] && echo "ALL OK" || echo "$fails check(s) FAILED"
+[ "$fails" = 0 ]

@@ -194,11 +194,15 @@ to do, not from reading their source for this list. "Checked" means looked for i
    work both ways between X11 and Wayland programs (done 2026-12-20, `tests/vm-xclip`: 13 ok, with `x11probe` as the X11 side and
    `wl-copy`/`wl-paste`; what a Wayland program copies stays pasteable in X11 after it closed). **Not done yet**: drag and drop, X11 window move/resize by the user (the layout places them), restarting a crashed
    Xwayland.
-7. **Screenshots and screen recording**: **half done**. `ext-image-copy-capture-v1` on outputs works (shm buffers, no cursor in the
+7. **Screenshots and screen recording**: **mostly done**. `ext-image-copy-capture-v1` on outputs works (shm buffers, no cursor in the
    picture, `screencopy = off` hides it, read at start): `grim` captures one monitor or both, seen in the VM (pixel counts of a
-   known window). Not done: `wlr-screencopy` (smithay has none: `wf-recorder` and older OBS need it, they can use
-   `ctl screenrecord`), toplevel sources (capture one window), dmabuf buffers (the copy goes through the CPU), the cursor in the
-   picture, and the PipeWire portal for screen sharing in Firefox and Discord (needs a portal backend, see item 14).
+   known window). `wlr-screencopy-unstable-v1` v3 is hand-written (`handlers/screencopy.rs`, smithay has no server side): whole
+   screens and regions (logical units, cut from the same render, a test checks that the region holds exactly those pixels of the
+   whole frame), `copy_with_damage` (the first frame of a client at once, later ones at the next draw, so a recorder of an idle
+   screen costs nothing), protocol errors for a second copy or a buffer of the wrong size, and a real `wf-recorder` writes a
+   video from it in the VM (`tests/vm-screencopy`, 15 ok; `tests/vm-screencopy-off` for the switch). Not done: damage
+   rectangles (the whole frame counts as damaged), toplevel sources (capture one window), dmabuf buffers (the copy goes through
+   the CPU), the cursor in the picture (`overlay_cursor` is ignored), and the PipeWire portal for screen sharing in Firefox and Discord (needs a portal backend, see item 14).
    *(idea from GNOME, KDE, COSMIC)*
 8. **Lock screen and idle** (done 2026-12-20, tested in the VM): `ext-session-lock` (a locker such as swaylock takes every
    monitor, all keys go to it, no binding works, the desktop is hidden from screen capture; a locker that dies leaves the
@@ -248,8 +252,8 @@ to do, not from reading their source for this list. "Checked" means looked for i
     over a private session bus (the portal and the GTK backend start by D-Bus activation) and checks that a window of the
     backend appears, then exports a window from one client, imports it from another that is born on the other monitor, and
     checks it floats, centred, on the parent's monitor. Not done: **screen sharing** (the ScreenCast portal needs a backend;
-    `xdg-desktop-portal-wlr` needs `wlr-screencopy`, which smithay lacks, and the installed hyprland one needs Hyprland's own
-    protocols; not tried), the Screenshot portal, `security-context` (Flatpak sandboxes and a per-client gate for the virtual
+    `xdg-desktop-portal-wlr` needs `wlr-screencopy`, which the desktop has since 2026-12-20 (item 7), but that backend
+    is not installed here and needs PipeWire too, so it is untried; the installed hyprland one needs Hyprland's own protocols), the Screenshot portal, `security-context` (Flatpak sandboxes and a per-client gate for the virtual
     keyboard and screen capture), `xdg-dialog` (modal hint), the real Firefox and Godot dialogs (only the portal path was
     driven, by `gdbus`), and a portal dialog without a parent still takes a tile (a window rule, item 15, would float it).
     That the session export reaches the real user bus is not tested (the guest runs no user bus of its own). *(idea from KDE, GNOME)*

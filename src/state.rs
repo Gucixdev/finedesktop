@@ -155,6 +155,8 @@ pub struct Desktop {
     pub gamma_claim: std::collections::HashMap<String, smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::zwlr_gamma_control_v1::ZwlrGammaControlV1>,
     pub sess_lock: Option<crate::handlers::session_lock::SessLock>,
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
+    /// wlr-screencopy frames that have a buffer and wait for the next draw of their screen
+    pub wlr_frames: Vec<crate::handlers::screencopy::Pending>,
     pub copy_frames: Vec<(smithay::output::Output, smithay::wayland::image_copy_capture::Frame)>,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
@@ -263,6 +265,7 @@ impl Desktop {
         let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
         let output_capture_source =
             smithay::wayland::image_capture_source::OutputCaptureSourceState::new_with_filter::<Self, _>(&dh, move |_| screencopy);
+        let _ = dh.create_global::<Self, smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1, bool>(3, screencopy);
         let image_copy_capture = smithay::wayland::image_copy_capture::ImageCopyCaptureState::new_with_filter::<Self, _>(&dh, move |_| screencopy);
         seat.add_keyboard(Self::xkb(&config), config.kb_repeat_delay, config.kb_repeat_rate).unwrap();
 
@@ -360,6 +363,7 @@ impl Desktop {
             sess_lock: None,
             copy_sessions: Vec::new(),
             copy_frames: Vec::new(),
+            wlr_frames: Vec::new(),
             barsup: Default::default(),
             launchsup: Default::default(),
             desksup: Default::default(),

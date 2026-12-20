@@ -1,0 +1,60 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-screencopy OUTPUTS=2 ./devqemu headless
+# wlr-screencopy (wf-recorder, older OBS): frames of whole screens and of a region, copy_with_damage, and the protocol errors.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+probe=$FD_REPO/target/debug/wlprobe
+out=/tmp/sc; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+
+"$probe" globals 2>&1 | grep -q 'global zwlr_screencopy_manager_v1 3' && ok "the desktop offers zwlr_screencopy_manager_v1 version 3" || bad "no zwlr_screencopy_manager_v1: $("$probe" globals 2>&1 | grep -c .) globals"
+"$probe" window 25 sc.win > $out/win 2>&1 &
+win=$!
+sleep 2
+
+echo "== whole screens"
+"$probe" wlrcopy > $out/all 2>&1
+for i in 0 1; do
+    grep -q "^wlrcopy $i buffer 1 1280x" $out/all && ok "screen $i announces an xrgb8888 buffer of its size: $(grep "^wlrcopy $i buffer" $out/all)" || bad "screen $i buffer line: $(cat $out/all)"
+    line=$(grep "^wlrcopy $i ready" $out/all)
+    [ -n "$line" ] && ok "screen $i was copied: $line" || bad "screen $i not copied: $(cat $out/all)"
+done
+n=$(sed -n 's/^wlrcopy 0 ready .*nonblack=\([0-9]*\)$/\1/p' $out/all)
+[ -n "$n" ] && [ "$n" -ge 5 ] && ok "the picture is not black ($n% lit)" || bad "screen 0 looks black (nonblack=$n)"
+
+echo "== a region (in logical pixels)"
+PROBE_REGION=10,20,200,100 "$probe" wlrcopy > $out/reg 2>&1
+grep -q '^wlrcopy 0 buffer 1 200x100 stride 800' $out/reg && ok "the buffer is the size of the region" || bad "region buffer: $(head -3 $out/reg)"
+grep -q '^wlrcopy 0 ready 200x100' $out/reg && ok "the region was copied" || bad "region copy: $(cat $out/reg)"
+PROBE_CROP=100,50,300,200 "$probe" wlrcopy > $out/crop 2>&1
+grep -q '^wlrcopy crop match' $out/crop && ok "the region holds exactly those pixels of the whole frame" || bad "crop: $(grep -v 'ready\|buffer' $out/crop | head -3)"
+PROBE_REGION=99999,0,10,10 "$probe" wlrcopy > $out/off 2>&1
+grep -q '^wlrcopy 0 failed' $out/off && ok "a region outside the screen fails cleanly" || bad "outside region: $(head -3 $out/off)"
+
+echo "== copy_with_damage (the first frame of a client comes at once)"
+PROBE_DAMAGE=1 "$probe" wlrcopy > $out/dmg 2>&1
+grep -q '^wlrcopy 0 ready 1280x' $out/dmg && ok "copy_with_damage served the first frame" || bad "damage copy: $(cat $out/dmg)"
+
+echo "== protocol errors end the client, not the desktop"
+PROBE_TWICE=1 "$probe" wlrcopy > $out/twice 2>&1
+grep -q 'wlrcopy error' $out/twice && grep -qi 'already\|copied' $out/twice && ok "copying a frame twice is an error: $(grep 'wlrcopy error' $out/twice | cut -c1-110)" || bad "twice: $(cat $out/twice)"
+PROBE_BADSIZE=1 "$probe" wlrcopy > $out/bad 2>&1
+grep -q 'wlrcopy error' $out/bad && ok "a buffer of the wrong size is an error: $(grep 'wlrcopy error' $out/bad | cut -c1-110)" || bad "bad size: $(cat $out/bad)"
+"$probe" wlrcopy > $out/after 2>&1
+grep -q '^wlrcopy 0 ready' $out/after && ok "the desktop still serves frames afterwards" || bad "after the errors: $(cat $out/after)"
+echo "== a real recorder (wf-recorder, which uses copy_with_damage)"
+if command -v wf-recorder > /dev/null; then
+    timeout -s INT 5 wf-recorder -o Virtual-1 --no-dmabuf -c mpeg4 -r 25 -f $out/rec.mkv > $out/rec.log 2>&1
+    size=$(stat -c %s $out/rec.mkv 2>/dev/null || echo 0)
+    [ "$size" -gt 5000 ] && ok "wf-recorder wrote a video of $size bytes" || bad "wf-recorder: $size bytes; $(tail -4 $out/rec.log | tr "\n" " ")"
+else
+    echo "note: wf-recorder is not installed here, only the probe was used"
+fi
+kill $win 2>/dev/null
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+grep -q panick "$FD_LOG" && bad "the desktop panicked"
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]

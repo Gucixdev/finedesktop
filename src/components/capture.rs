@@ -146,6 +146,7 @@ fn finish_rec(r: Rec) {
 /// Called by each backend right before it draws `output`. Does nothing unless a shot or a recording wants this frame.
 pub fn service(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) {
     serve_copy_frames(state, renderer, output);
+    serve_wlr_frames(state, renderer, output);
     let c = &state.capture;
     let want_rec = c.rec.as_ref().is_some_and(|r| Instant::now() >= r.next);
     if (c.shots.is_empty() && !want_rec) || state.mons.get(state.focus_mon).is_none_or(|m| m.output != *output) {
@@ -221,6 +222,54 @@ fn serve_copy_frames(state: &mut Desktop, renderer: &mut GlesRenderer, output: &
             Ok(true) => frame.success(Transform::Normal, None, now),
             _ => frame.fail(FailureReason::BufferConstraints),
         }
+    }
+}
+
+/// The frames of wlr-screencopy (`handlers/screencopy.rs`): the same render, cut to the region each client asked for.
+fn serve_wlr_frames(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) {
+    use smithay::wayland::shm::with_buffer_contents_mut;
+    use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::Flags;
+    use smithay::reexports::wayland_server::Resource;
+    state.wlr_frames.retain(|p| p.frame.is_alive());
+    if !state.wlr_frames.iter().any(|p| p.output == *output) {
+        return;
+    }
+    let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut state.wlr_frames).into_iter().partition(|p| p.output == *output);
+    state.wlr_frames = rest;
+    let shot = grab(state, renderer, output);
+    let now: Duration = smithay::utils::Clock::<smithay::utils::Monotonic>::new().now().into();
+    for p in mine {
+        let Ok((w, h, rgba)) = &shot else {
+            p.frame.failed();
+            continue;
+        };
+        let r = p.region;
+        let written = with_buffer_contents_mut(&p.buffer, |ptr, len, data| {
+            let (stride, off) = (data.stride as usize, data.offset as usize);
+            let inside = r.loc.x >= 0 && r.loc.y >= 0 && r.loc.x + r.size.w <= *w && r.loc.y + r.size.h <= *h;
+            if !inside || data.width != r.size.w || data.height != r.size.h || stride < r.size.w as usize * 4 || off + stride * r.size.h as usize > len {
+                return false;
+            }
+            // SAFETY: the pointer is valid for `len` bytes while this closure runs, and the range was checked above
+            let dst = unsafe { std::slice::from_raw_parts_mut(ptr.add(off), stride * r.size.h as usize) };
+            for y in 0..r.size.h as usize {
+                let src = &rgba[((r.loc.y as usize + y) * *w as usize + r.loc.x as usize) * 4..][..r.size.w as usize * 4];
+                for (x, px) in src.chunks_exact(4).enumerate() {
+                    dst[y * stride + x * 4..][..4].copy_from_slice(&[px[2], px[1], px[0], 255]);
+                }
+            }
+            true
+        });
+        if !matches!(written, Ok(true)) {
+            p.frame.failed();
+            continue;
+        }
+        p.frame.flags(Flags::empty());
+        if p.damage && p.frame.version() >= 2 {
+            p.frame.damage(0, 0, r.size.w as u32, r.size.h as u32);
+        }
+        let secs = now.as_secs();
+        p.frame.ready((secs >> 32) as u32, secs as u32, now.subsec_nanos());
     }
 }
 

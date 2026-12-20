@@ -6,6 +6,7 @@ mod xdg_shell;
 mod xwayland;
 mod capture;
 pub mod gamma;
+pub mod screencopy;
 pub mod session_lock;
 
 use crate::Desktop;
