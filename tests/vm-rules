@@ -1,0 +1,52 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: CONFIG=tests/vm-rules.d SCRIPT=tests/vm-rules OUTPUTS=1 ./devqemu headless
+# Window rules by title, float and size, and `ctl win ID float|tile`. wlprobe draws a 300x200 window whatever it is told, so the
+# test reads what the desktop told it (the configure size) and where the window sits (a tile starts at 0,22; a floating one is centred).
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+out=/tmp/probe; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+find_win() { fd state json | python3 -c '
+import json,sys
+want=sys.argv[1]
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]==want and w["geometry"] and w["geometry"][2]>0 and w["geometry"][3]>0:
+            print(m["index"], w["id"], *w["geometry"]); sys.exit()' "$1"; }
+wait_win() { for _ in $(seq 80); do r=$(find_win "$1"); [ -n "$r" ] && { echo "$r"; return; }; sleep 0.1; done; }
+last_conf() { grep '^toplevel 0 configure' "$out/$1" | tail -1 | sed 's/.*configure //'; }
+sleep_a_bit() { sleep 0.8; }
+
+echo "== float=on size=WxH"
+"$probe" window 30 probe.float > $out/float 2>&1 &
+r=$(wait_win probe.float); set -- $r; fx=$3 fy=$4; id_float=$2
+[ "$fx" -gt 100 ] && [ "$fy" -gt 100 ] && ok "a float rule centres the window ($fx,$fy), it does not sit in the tile corner" || bad "float rule: '$r'"
+sleep_a_bit
+[ "$(last_conf float)" = "400x300" ] && ok "and the window was told 400x300" || bad "configure for the sized window: '$(last_conf float)'"
+
+echo "== title=..."
+"$probe" window 30 probe.title > $out/title 2>&1 &
+r=$(wait_win probe.title); set -- $r; [ "$3" -gt 100 ] && ok "a title that matches (probe 0) floats the window" || bad "title match: '$r'"
+"$probe" window 30 probe.nomatch > $out/nomatch 2>&1 &
+r=$(wait_win probe.nomatch); set -- $r; id_tile=$2
+[ "$3" -le 5 ] && ok "a title that does not match leaves the window in its tile (at $3,$4)" || bad "title mismatch moved it: '$r'"
+sleep_a_bit
+[ "$(last_conf nomatch)" != "" ] && [ "$(last_conf nomatch)" != "0x0" ] && ok "a tiled window is told its tile size ($(last_conf nomatch))" || bad "tile configure: '$(last_conf nomatch)'"
+
+echo "== ctl win ID float / tile"
+fd win "$id_tile" float | grep -q '^ok' && ok "ctl win ID float is accepted" || bad "ctl win float: $(fd win "$id_tile" float)"
+sleep_a_bit; sleep_a_bit
+c=$(last_conf nomatch); [ "$c" = "0x0" ] && ok "a window made to float is told it may pick its own size" || bad "after float the configure is '$c'"
+fd win "$id_tile" tile | grep -q '^ok' && ok "ctl win ID tile is accepted" || bad "ctl win tile"
+sleep_a_bit; sleep_a_bit
+c=$(last_conf nomatch); [ -n "$c" ] && [ "$c" != "0x0" ] && ok "and back in the layout it is told a tile size again ($c)" || bad "after tile the configure is '$c'"
+fd win "$id_tile" jump | grep -q 'unknown' && ok "an unknown verb is an error that lists float and tile" || bad "unknown verb: $(fd win "$id_tile" jump)"
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
+[ "$fails" = 0 ]

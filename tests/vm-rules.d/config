@@ -1,0 +1,4 @@
+# window rules: floating with a size, a title that must match, and one that must not
+rule = probe.float float=on size=400x300
+rule = probe.title title=probe_0 float=on
+rule = probe.nomatch title=nothing_like_this float=on

@@ -252,8 +252,11 @@ to do, not from reading their source for this list. "Checked" means looked for i
     keyboard and screen capture), `xdg-dialog` (modal hint), the real Firefox and Godot dialogs (only the portal path was
     driven, by `gdbus`), and a portal dialog without a parent still takes a tile (a window rule, item 15, would float it).
     That the session export reaches the real user bus is not tested (the guest runs no user bus of its own). *(idea from KDE, GNOME)*
-15. **Window rules** by app id and title (monitor, workspace, floating, size), also reachable from `ctl`. *(idea from KDE KWin
-    rules)*; the `ctl open` area API is the start of it.
+15. **Window rules** (done 2026-12-20, tested in the VM): by app id and now also by title; monitor, workspace, name, tags, and new
+    `float=on` and `size=WxH`; `ctl win ID float|tile` and `ctl open ... float=on size=WxH` reach the same from a script. Not done:
+    a title that changes after the first look is not matched again; no rule on a window's role or a regex; no "remember this
+    window's place" learned from where the user drags it; the Settings menu has no rule editor; `size=` for a tiled window means
+    nothing (it needs `float`, which a size implies). *(idea from KDE KWin rules)*
 16. **Keyboard layout per window or per screen and a layout switch key**, sticky and slow keys. *(idea from MATE, GNOME)*
 17. **Clipboard history and a clipboard that survives its owner closing** (a small built-in manager, no daemon).
 
@@ -339,8 +342,12 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
 - **window rules**: `rule = APP ws=N name=TEXT` (app id, case-insensitive, trailing `*` = prefix); applied once when the
   window's app id is known. Example: `rule = firefox ws=2 name=web`. `mon=N` (1-based, as in `ctl state`), `mon=left|right|up|down` (the outermost
   monitor that way) or `mon=OUTPUT` (e.g. `mon=HDMI-A-1`) also picks the monitor: `rule = firefox mon=2 ws=3`; `mon` alone means that monitor's current workspace.
+  `title=TEXT` (case-insensitive, `_` is a space) also needs TEXT in the window's title, read when the window first has one (a title that
+  changes later is not looked at again); `float=on` takes the window out of the layout (centred over its parent or the screen when it first draws);
+  `size=WxH` (50 to 16384) asks a floating window for that size. Example: `rule = xdg-desktop-portal-gtk float=on size=900x600`.
+  The first matching rule wins. `ctl open` takes `float=on` and `size=WxH` too.
 - **windows by id (for agents)**: `ctl state json` lists every window with `id`, `app`, `title`, `ws`, `geometry`, `focused`; the same
-  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl output rescan` (look at the connectors again: a screen plugged in or out).
+  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus|float|tile`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl output rescan` (look at the connectors again: a screen plugged in or out).
 - **open a window somewhere**: `ctl open [mon=N|left|right|up|down|OUTPUT] [ws=N] [name=T] [tag=a,b] [app=ID] COMMAND` starts COMMAND and puts
   its first new window (with app id `ID`, if given; `*` at the end = prefix) where it says, within 10 s; if that place is
   shown, the focus goes there too. Example: `finedesktop ctl open mon=2 ws=3 name=web firefox`. It wins over restore and

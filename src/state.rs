@@ -183,6 +183,9 @@ pub struct Desktop {
     pub opens: Vec<crate::components::window::Open>,
     /// dialogs already centred over their parent (components/window.rs)
     pub placed: std::collections::HashSet<u32>,
+    /// windows a rule or `ctl win ID float` took out of the layout, and the size a rule gave some of them
+    pub floating: std::collections::HashSet<u32>,
+    pub sizes: std::collections::HashMap<u32, (i32, i32)>,
     /// places saved for apps that were started again after a restart (components/restore.rs)
     pub pending: Vec<crate::components::restore::Row>,
     pub low_warned: bool,
@@ -369,6 +372,8 @@ impl Desktop {
             ruled: Default::default(),
             opens: Vec::new(),
             placed: Default::default(),
+            floating: Default::default(),
+            sizes: Default::default(),
             pending: Vec::new(),
             low_warned: false,
             names: Default::default(),
@@ -617,7 +622,7 @@ impl Desktop {
             let clients = ws.clients.clone();
             let focus = ws.focus;
             // dialogs (a window with a parent, or one that cannot be resized) float over their parent and take no tile
-            let dialog: Vec<bool> = clients.iter().map(crate::components::window::is_dialog).collect();
+            let dialog: Vec<bool> = clients.iter().map(|w| self.is_floating(w)).collect();
             let tiled: Vec<Window> = clients.iter().zip(&dialog).filter(|(_, d)| !**d).map(|(w, _)| w.clone()).collect();
             // while a dialog has the focus, the layout keeps showing its parent
             let anchor = clients.get(focus).map(|f| if dialog[focus] { crate::components::window::parent_of(f, &clients).unwrap_or_else(|| f.clone()) } else { f.clone() });
@@ -629,7 +634,10 @@ impl Desktop {
                 let active = mi == self.focus_mon && ci == focus;
                 win.set_activated(active);
                 if dialog[ci] {
-                    crate::components::window::arrange(&win, None, false);
+                    // a rule's size is asked for here; the place stays where the window is (or where it was first put)
+                    let want = self.sizes.get(&Desktop::win_info(&win).0).copied();
+                    let at = self.space.element_location(&win).unwrap_or((area.x + area.w / 4, area.y + area.h / 4).into());
+                    crate::components::window::arrange(&win, want.map(|(w, h)| smithay::utils::Rectangle::new(at, (w, h).into())), false);
                     if self.space.element_location(&win).is_none() {
                         self.place_x11(&win, (area.x + area.w / 4, area.y + area.h / 4));
                         self.space.map_element(win, (area.x + area.w / 4, area.y + area.h / 4), false);
@@ -699,6 +707,8 @@ impl Desktop {
             self.names.remove(&id);
             self.ruled.remove(&id);
             self.placed.remove(&id);
+            self.floating.remove(&id);
+            self.sizes.remove(&id);
             self.tags.forget(id);
             self.emit(Event::close(id, &app, &title));
         }

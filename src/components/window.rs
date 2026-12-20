@@ -3,7 +3,11 @@
 //!   ws=N      start on workspace N (of the monitor it opened on)
 //!   name=TEXT the tab/stack label (no spaces; see `ctl name`)
 //!   tag=a,b   labels (flows/tags.rs; `ctl group a focus` works on them)
-//! Example: `rule = firefox ws=2 name=web`.
+//!   mon=...   the monitor (number, left/right/up/down or an output name)
+//!   title=T   only a window whose title contains T (case-insensitive; `_` stands for a space), taken when the window first has one
+//!   float=on  the window floats (no tile), centred over its parent or the screen when it first draws
+//!   size=WxH  a floating window of that size (implies float=on)
+//! Example: `rule = firefox ws=2 name=web`, `rule = xdg-desktop-portal-gtk float=on size=900x600`.
 
 use crate::Desktop;
 use smithay::{
@@ -70,6 +74,11 @@ pub fn parent_of(win: &Window, all: &[Window]) -> Option<Window> {
 }
 
 impl Desktop {
+    /// A dialog, or a window a rule or `ctl win ID float` made float.
+    pub fn is_floating(&self, win: &Window) -> bool {
+        is_dialog(win) || self.floating.contains(&Desktop::win_info(win).0)
+    }
+
     /// A dialog is born on the focused monitor, but its parent may be on another one (`set_parent` comes after the
     /// toplevel is created): move it to the monitor and workspace of its parent.
     fn adopt_by_parent(&mut self, win: &Window) {
@@ -91,7 +100,7 @@ impl Desktop {
 
     /// The first commit that gives a dialog its size: put it in the middle of its parent (or of the screen).
     pub fn dialog_commit(&mut self, win: &Window) {
-        if !is_dialog(win) {
+        if !self.is_floating(win) {
             return;
         }
         let size = win.geometry().size;
@@ -120,6 +129,10 @@ pub struct Rule {
     pub mon: Option<String>,
     pub name: Option<String>,
     pub tags: Vec<String>,
+    /// the window's title must contain this (lowercase)
+    pub title: Option<String>,
+    pub float: bool,
+    pub size: Option<(i32, i32)>,
 }
 
 /// An app id against a lowercase pattern; a trailing `*` means a prefix.
@@ -161,14 +174,30 @@ impl Rule {
             "ws" => self.ws = Some(v.parse::<usize>().ok().filter(|n| *n >= 1)?),
             "mon" => self.mon = Some(v.to_string()).filter(|m| !m.is_empty()),
             "name" => self.name = Some(v.to_string()),
+            "title" => self.title = Some(v.replace('_', " ").to_lowercase()).filter(|t| !t.is_empty()),
+            "float" => self.float = matches!(v, "on" | "true" | "yes" | "1"),
+            "size" => {
+                let (a, b) = v.split_once('x')?;
+                let (a, b) = (a.parse::<i32>().ok()?, b.parse::<i32>().ok()?);
+                if !(50..=16384).contains(&a) || !(50..=16384).contains(&b) {
+                    return None;
+                }
+                self.size = Some((a, b));
+            }
             "tag" => self.tags.extend(v.split(',').filter(|t| crate::flows::tags::valid(t)).map(String::from)),
             _ => return None,
         }
         Some(())
     }
 
-    pub fn matches(&self, app: &str) -> bool {
-        app_match(&self.app, app)
+    /// The app id matches, and so does the title if the rule has one.
+    pub fn matches(&self, app: &str, title: &str) -> bool {
+        app_match(&self.app, app) && self.title.as_ref().is_none_or(|t| title.to_lowercase().contains(t.as_str()))
+    }
+
+    /// Floats (`float=on`, or a size, which needs a floating window).
+    pub fn floats(&self) -> bool {
+        self.float || self.size.is_some()
     }
 }
 
@@ -199,7 +228,7 @@ pub fn parse_open(spec: &str) -> Result<(Rule, Option<String>, String), String> 
         rest = tail;
     }
     if rest.is_empty() {
-        return Err("open [mon=N|OUTPUT] [ws=N] [name=T] [tag=a,b] [app=ID] COMMAND".into());
+        return Err("open [mon=N|OUTPUT] [ws=N] [name=T] [tag=a,b] [float=on] [size=WxH] [app=ID] COMMAND".into());
     }
     Ok((rule, app, rest.to_string()))
 }
@@ -260,8 +289,8 @@ impl Desktop {
     /// `ctl win ID close|focus|move [mon=..] [ws=..]`: one window, by the id of `ctl state json` and of the events.
     pub fn win_cmd(&mut self, arg: &str) -> String {
         let mut w = arg.split_whitespace();
-        let Some(id) = w.next().and_then(|s| s.parse::<u32>().ok()) else { return "error: win ID close|focus|move [mon=..] [ws=..]".into() };
-        let Some(verb) = w.next() else { return "error: win ID close|focus|move [mon=..] [ws=..]".into() };
+        let Some(id) = w.next().and_then(|s| s.parse::<u32>().ok()) else { return "error: win ID close|focus|move|float|tile [mon=..] [ws=..]".into() };
+        let Some(verb) = w.next() else { return "error: win ID close|focus|move|float|tile [mon=..] [ws=..]".into() };
         let found = self.mons.iter().enumerate().find_map(|(mi, m)| {
             m.ws.iter().enumerate().find_map(|(wi, ws)| ws.clients.iter().position(|c| Desktop::win_info(c).0 == id).map(|ci| (mi, wi, ci)))
         });
@@ -293,7 +322,16 @@ impl Desktop {
                 self.bar_dirty = true;
                 self.refocus();
             }
-            other => return format!("error: win {id}: unknown {other:?} (close focus move)"),
+            "float" | "tile" => {
+                if verb == "float" {
+                    self.floating.insert(id);
+                } else {
+                    self.floating.remove(&id);
+                    self.sizes.remove(&id);
+                }
+                self.retile();
+            }
+            other => return format!("error: win {id}: unknown {other:?} (close focus move float tile)"),
         }
         "ok".into()
     }
@@ -309,14 +347,16 @@ impl Desktop {
         for (mi, m) in self.mons.iter().enumerate() {
             for (wi, ws) in m.ws.iter().enumerate() {
                 for w in &ws.clients {
-                    let (id, app, _) = Desktop::win_info(w);
-                    if !app.is_empty() && !self.ruled.contains(&id) {
-                        todo.push((id, app, mi, wi));
+                    let (id, app, title) = Desktop::win_info(w);
+                    // a rule that wants a title waits for the window to have one
+                    let waits = title.is_empty() && self.config.rules.iter().any(|r| r.title.is_some() && app_match(&r.app, &app));
+                    if !app.is_empty() && !waits && !self.ruled.contains(&id) {
+                        todo.push((id, app, title, mi, wi));
                     }
                 }
             }
         }
-        for (id, app, mi, from) in todo {
+        for (id, app, title, mi, from) in todo {
             self.ruled.insert(id);
             // what `ctl open` asked for wins, then a place saved before a restart (where this very app sat), then the rules
             let opened = self.opens.iter().position(|o| !o.before.contains(&id) && o.app.as_deref().is_none_or(|a| app_match(a, &app)));
@@ -324,7 +364,7 @@ impl Desktop {
                 Some(i) => Rule { app: app.clone(), ..self.opens.remove(i).rule },
                 None => match crate::components::restore::take(&mut self.pending, &app) {
                     Some(row) => Rule { app: app.clone(), ws: Some(row.ws + 1), name: Some(row.name).filter(|n| !n.is_empty()), tags: row.tags, ..Rule::default() },
-                    None => match self.config.rules.iter().find(|r| r.matches(&app)).cloned() {
+                    None => match self.config.rules.iter().find(|r| r.matches(&app, &title)).cloned() {
                         Some(r) => r,
                         None => continue,
                     },
@@ -335,6 +375,12 @@ impl Desktop {
             }
             for t in &rule.tags {
                 self.tag_window(id, t, true);
+            }
+            if rule.floats() {
+                self.floating.insert(id);
+            }
+            if let Some(s) = rule.size {
+                self.sizes.insert(id, s);
             }
             self.place_window(id, (mi, from), rule.mon.as_deref(), rule.ws);
             self.bar_dirty = true;
@@ -352,9 +398,23 @@ mod tests {
         let r = Rule::parse("Firefox ws=2 name=web tag=a,b").unwrap();
         assert_eq!((r.ws, r.name.as_deref()), (Some(2), Some("web")));
         assert_eq!(r.tags, vec!["a".to_string(), "b".to_string()]);
-        assert!(r.matches("firefox") && r.matches("FIREFOX") && !r.matches("firefox-esr"));
-        assert!(Rule::parse("org.gnome.*").unwrap().matches("org.gnome.Nautilus"));
+        assert!(r.matches("firefox", "") && r.matches("FIREFOX", "x") && !r.matches("firefox-esr", ""));
+        assert!(Rule::parse("org.gnome.*").unwrap().matches("org.gnome.Nautilus", ""));
         assert!(Rule::parse("x ws=0").is_none() && Rule::parse("x color=red").is_none());
+    }
+
+    #[test]
+    fn rules_match_titles_and_float() {
+        let r = Rule::parse("portal title=Open_File float=on size=900x600").unwrap();
+        assert_eq!((r.title.as_deref(), r.float, r.size), (Some("open file"), true, Some((900, 600))));
+        assert!(r.matches("portal", "Please OPEN FILE now") && !r.matches("portal", "Save") && !r.matches("portal", ""));
+        assert!(r.floats() && Rule::parse("x size=100x100").unwrap().floats() && !Rule::parse("x ws=2").unwrap().floats());
+        // a rule without a title ignores the title; a bad size or a size out of range is no rule
+        assert!(Rule::parse("x ws=2").unwrap().matches("x", "anything"));
+        for bad in ["x size=800", "x size=axb", "x size=10x600", "x size=900x99999", "x size=-5x400"] {
+            assert!(Rule::parse(bad).is_none(), "{bad}");
+        }
+        assert_eq!(Rule::parse("x float=off").unwrap().float, false);
     }
 
     #[test]
