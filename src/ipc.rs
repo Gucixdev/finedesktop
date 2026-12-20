@@ -27,6 +27,8 @@ pub fn init(handle: &LoopHandle<'static, Desktop>, wayland_name: &str) -> std::i
             let listener = unsafe { listener.get_mut() };
             while let Ok((stream, _)) = listener.accept() {
                 serve(stream, state);
+                // a command (`ctl menu open`, a layout change) changes the screen with no input or commit to wake the idle poll
+                crate::components::compositor_drm::kick(state);
             }
             Ok(PostAction::Continue)
         })

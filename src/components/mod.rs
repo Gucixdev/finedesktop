@@ -20,6 +20,7 @@ pub mod deskproc;
 pub mod setproc;
 pub mod apps;
 pub mod menu;
+pub mod pkgs;
 pub mod calc;
 pub mod settings;
 pub mod welcome;

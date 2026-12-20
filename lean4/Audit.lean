@@ -25,3 +25,10 @@ open Finedesktop
 #print axioms idle_off
 #print axioms idle_fast
 #print axioms pace_pos
+#print axioms idleWait_fresh
+#print axioms idleWait_slow
+#print axioms idleWait_floor
+#print axioms idleWait_period
+#print axioms idleWait_mono
+#print axioms idleWait_bound
+#print axioms idleWait_off

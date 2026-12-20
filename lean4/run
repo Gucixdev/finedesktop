@@ -4,7 +4,7 @@
 #               and Quot.sound are allowed; no sorry), scans the sources for sorry/native_decide, then has the Rust test
 #               `oracle_grid` and the Lean oracle print the same grid (12 heights x 4 tops x (41 cells + 4 x 575 clicks))
 #               and diffs them line by line.
-#               The same for pace_wait/idle_poll (src/components/compositor_drm.rs): `oracle pace`, 270 cases.
+#               The same for pace_wait/idle_poll (src/components/compositor_drm.rs): `oracle pace`, 270 cases, and for idle_wait: `oracle idle`, 126 cases.
 #               The same for the tile column: engine/examples/column_cells.rs against `oracle columns` (the model of `cut`).
 # Needs elan with leanprover/lean4:v4.36.0 (lake), cargo and bash. Exit 0 when every step passed.
 set -euo pipefail
@@ -28,6 +28,9 @@ n_thm=$(cat Finedesktop/*.lean | grep -c '^theorem')
 
 (cd .. && FD_ORACLE="$tmp/rust" cargo test --release -q oracle_grid >/dev/null)
 (cd .. && FD_ORACLE_PACE="$tmp/rpace" cargo test --release -q oracle_pace >/dev/null)
+(cd .. && FD_ORACLE_IDLE="$tmp/ridle" cargo test --release -q oracle_idle_wait >/dev/null)
+.lake/build/bin/oracle idle > "$tmp/lidle"
+cmp -s "$tmp/ridle" "$tmp/lidle" || { echo "oracle: idle_wait differs from the model:" >&2; diff "$tmp/ridle" "$tmp/lidle" | head -10 >&2; exit 1; }
 .lake/build/bin/oracle pace > "$tmp/lpace"
 cmp -s "$tmp/rpace" "$tmp/lpace" || { echo "oracle: pace_wait/idle_poll differ from the model:" >&2; diff "$tmp/rpace" "$tmp/lpace" | head -10 >&2; exit 1; }
 .lake/build/bin/oracle > "$tmp/lean"

@@ -50,8 +50,14 @@ fn is_modifier(raw: u32) -> bool {
     (0xffe1..=0xffee).contains(&raw) || matches!(raw, 0xfe01..=0xfe13 | 0xff7f)
 }
 
+/// The arrows and Page Up / Down.
+fn is_nav(raw: u32) -> bool {
+    (0xff51..=0xff54).contains(&raw) || matches!(raw, 0xff55 | 0xff56)
+}
+
 impl Desktop {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
+        crate::components::compositor_drm::kick(self);
         self.last_input = std::time::Instant::now();
         self.idle_done = 0;
         // with the login panel up nothing reaches a window or a binding: keys go to the panel, the rest is dropped
@@ -74,7 +80,9 @@ impl Desktop {
                     time,
                     |state, mods, handle| {
                         // while the menu is open it takes every key (Super+binds still work, so Super+W closes it)
-                        if state.menu.as_ref().is_some_and(|m| !m.remote) && !mods.logo {
+                        // Super is usually still down right after Super+W, so a plain Super+arrow moves in the menu, not the window focus
+                        let nav_with_super = mods.logo && !mods.shift && !mods.ctrl && !mods.alt && is_nav(handle.modified_sym().raw());
+                        if state.menu.as_ref().is_some_and(|m| !m.remote) && (!mods.logo || nav_with_super) {
                             // Releases and modifiers still reach the client: swallowing the release of Super (let go after
                             // the launcher opened) left the app thinking Super was held, and typing stopped working.
                             if event.state() != KeyState::Pressed {
@@ -232,8 +240,14 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_modifier, menu_key};
+    use super::{is_modifier, is_nav, menu_key};
     use smithay::input::keyboard::Keysym;
+
+    #[test]
+    fn arrows_and_pages_are_navigation_and_letters_are_not() {
+        assert!([0xff51, 0xff52, 0xff53, 0xff54, 0xff55, 0xff56].into_iter().all(is_nav));
+        assert!(![0x77, 0xff0d, 0xff1b, 0xffe3].into_iter().any(is_nav));
+    }
 
     #[test]
     fn modifier_keys_are_forwarded_not_swallowed() {

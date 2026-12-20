@@ -11,6 +11,8 @@ use crate::Desktop;
 pub enum Id {
     Root,
     Apps,
+    /// the installed packages of every package manager (pacman, dpkg, rpm, xbps, apk)
+    Packages,
     AllApps,
     Run,
     Games,
@@ -59,6 +61,7 @@ impl Id {
         Some(match s {
             "" | "root" | "main" => Id::Root,
             "apps" => Id::Apps,
+            "packages" | "pkgs" => Id::Packages,
             "native" | "flatpak" => Id::Apps,
             "all" => Id::AllApps,
             "run" | "launcher" => Id::Run,
@@ -105,7 +108,7 @@ impl Id {
     pub fn parent(self) -> Option<Id> {
         match self {
             Id::Root | Id::Run => None,
-            Id::Apps | Id::Games | Id::Scripts | Id::Power | Id::Clip | Id::Calc | Id::Settings => Some(Id::Root),
+            Id::Apps | Id::Packages | Id::Games | Id::Scripts | Id::Power | Id::Clip | Id::Calc | Id::Settings => Some(Id::Root),
             Id::SetLook | Id::SetInput | Id::SetHardware | Id::SetSystem | Id::Find => Some(Id::Settings),
             Id::Themes | Id::Modes | Id::Layouts | Id::Fonts | Id::Bar | Id::Wallpaper => Some(Id::SetLook),
             Id::Input | Id::Keys => Some(Id::SetInput),
@@ -122,6 +125,7 @@ impl Id {
         match self {
             Id::Root => "Menu",
             Id::Apps => "Apps",
+            Id::Packages => "Packages",
             Id::AllApps => "All",
             Id::Run => "Run",
             Id::Games => "Games",
@@ -333,6 +337,31 @@ fn grouped(kinds: &[(&str, fn(&apps::App) -> bool)]) -> Vec<Entry> {
     out
 }
 
+/// The apps as the menu's Apps level lists them, one list: Flatpak, native, terminal, games, scripts and AppImages. The launcher program lists the same.
+pub(super) fn app_groups() -> Vec<Entry> {
+    let mut v = grouped(&[("Flatpak", is_flatpak), ("Natywne", is_native), ("Terminal", is_terminal), ("Games", is_game)]);
+    for (title, mut part) in [("Scripts", dir_entries("scripts", "")), ("AppImage", appimage_entries())] {
+        if !part.is_empty() {
+            v.push(head(title));
+            v.append(&mut part);
+        }
+    }
+    v
+}
+
+/// The Packages level: one list, a section per package manager found (pacman, dpkg, rpm, xbps, apk); Enter shows a package in the terminal.
+fn package_entries() -> Vec<Entry> {
+    let mut v = Vec::new();
+    for (title, rows) in super::pkgs::installed() {
+        v.push(head(title));
+        v.extend(rows.into_iter().map(|(name, cmd)| Entry { icon: None, label: name, act: Act::Run { cmd, terminal: true } }));
+    }
+    if v.is_empty() {
+        v.push(e("no package manager found (pacman, dpkg, rpm, xbps, apk)", Act::Nop));
+    }
+    v
+}
+
 fn is_native(a: &apps::App) -> bool {
     !a.game && !a.flatpak && !a.terminal
 }
@@ -448,6 +477,7 @@ impl Desktop {
                 let mut v = self.audio_entries(false);
                 v.extend([
                     e("Apps", Act::Open(Id::Apps)),
+                    e("Packages", Act::Open(Id::Packages)),
                     e("Clipboard", Act::Open(Id::Clip)),
                     e("Calculator", Act::Open(Id::Calc)),
                     e("Power", Act::Open(Id::Power)),
@@ -455,16 +485,8 @@ impl Desktop {
                 ]);
                 v
             }
-            Id::Apps | Id::AllApps => {
-                let mut v = grouped(&[("Flatpak", is_flatpak), ("Natywne", is_native), ("Terminal", is_terminal), ("Games", is_game)]);
-                for (title, mut part) in [("Scripts", dir_entries("scripts", "")), ("AppImage", appimage_entries())] {
-                    if !part.is_empty() {
-                        v.push(head(title));
-                        v.append(&mut part);
-                    }
-                }
-                v
-            }
+            Id::Apps | Id::AllApps => app_groups(),
+            Id::Packages => package_entries(),
             Id::Games => grouped(&[("Natywne", is_game_native), ("Flatpak", is_game_flatpak)]),
             Id::Run => {
                 let mut v = grouped(&[("Apps", any_app)]);
@@ -716,6 +738,7 @@ impl Desktop {
 
     /// The launcher (Super+W): the same root list as the menu, a toggle; typing there searches every app and command.
     pub fn menu_launch(&mut self) {
+        super::pkgs::warm();
         self.menu = Some(Menu { stack: vec![self.menu_level(Id::Root)], ..Menu::default() });
         self.root_sel_first_entry();
         self.panel_fx();
@@ -741,6 +764,7 @@ impl Desktop {
         if matches!(id, Id::ThemeNew | Id::ColorPick) {
             self.ensure_draft();
         }
+        super::pkgs::warm();
         // opening a sub-menu directly still has its parents under it (hfsm path), so back goes up
         let stack = crate::flows::hfsm::path_of(id, Id::parent).into_iter().map(|i| self.menu_level(i)).collect();
         if id == Id::Notes {
@@ -1423,6 +1447,18 @@ fn file_entries(list: &str, home: &str) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Apps and Packages are two categories: no package in Apps, and every package of Packages opens in a terminal.
+    #[test]
+    fn packages_are_their_own_category_apart_from_apps() {
+        let have_pacman = std::process::Command::new("pacman").arg("-V").stdout(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+        let apps = app_groups();
+        assert!(apps.iter().all(|e| !matches!(&e.act, Act::Run { cmd, terminal: true } if cmd.contains("| ${PAGER:-less}"))), "a package is listed in Apps");
+        let pk = package_entries();
+        assert!(pk.iter().any(|e| matches!(e.act, Act::Head)) || !have_pacman, "pacman is installed but its packages are not listed");
+        assert!(pk.iter().all(|e| matches!(e.act, Act::Head | Act::Nop | Act::Run { terminal: true, .. })));
+        assert!(Id::parse("packages") == Some(Id::Packages) && Id::Packages.parent() == Some(Id::Root));
+    }
 
     #[test]
     fn file_entries_keep_home_files_and_drop_hidden_and_build_output() {

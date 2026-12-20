@@ -4,6 +4,11 @@ that comes `since` µs after the last one is held back until a whole period `100
 again after 16 ms, or after the period when that is longer. Theorems: the hold-back ends exactly at the period (never earlier,
 so at most `cap` draws a second; never later), a later draw waits less, a higher cap never waits longer, the cap off waits
 nothing, and the idle poll never drops under 16 ms (no busy loop) nor under the period, and is exactly 16 ms from 63 fps up.
+
+`idleWait` models `idle_wait`: after `quietPolls` empty draws in a row the idle poll slows to `slowPoll`. Theorems: it never
+drops under 16 ms nor under the period, is the plain idle poll while the screen is fresh, is at least `slowPoll` once quiet,
+never speeds up as the quiet grows, and never exceeds the larger of the idle poll and `slowPoll` (the longest a change with
+no signal waits to be drawn).
 -/
 namespace Finedesktop
 
@@ -71,5 +76,43 @@ theorem idle_fast (cap : Int) (h : 63 ≤ cap) : idlePoll cap = 16000 := by
   unfold idlePoll
   rw [pace_pos cap 0 (by omega), Nat.sub_zero]
   exact Nat.max_eq_left (by omega)
+
+/-- Empty draws in a row before the idle poll slows down, and the slow poll in µs (`QUIET_POLLS`, `SLOW_POLL`). -/
+def quietPolls : Nat := 30
+def slowPoll : Nat := 100000
+
+def idleWait (cap : Int) (quiet : Nat) : Nat := if quietPolls ≤ quiet then max (idlePoll cap) slowPoll else idlePoll cap
+
+theorem idleWait_fresh (cap : Int) (q : Nat) (h : q < quietPolls) : idleWait cap q = idlePoll cap := by
+  simp [idleWait, Nat.not_le.mpr h]
+
+theorem idleWait_slow (cap : Int) (q : Nat) (h : quietPolls ≤ q) : slowPoll ≤ idleWait cap q := by
+  simp only [idleWait, h, ite_true]
+  omega
+
+theorem idleWait_floor (cap : Int) (q : Nat) : 16000 ≤ idleWait cap q := by
+  have := idle_floor cap
+  unfold idleWait
+  split <;> omega
+
+theorem idleWait_period (cap : Int) (q : Nat) (hc : 0 < cap) : period cap ≤ idleWait cap q := by
+  have := idle_period cap hc
+  unfold idleWait
+  split <;> omega
+
+/-- The longer the screen stays still, the later it is looked at again: never faster. -/
+theorem idleWait_mono (cap : Int) (q q' : Nat) (h : q ≤ q') : idleWait cap q ≤ idleWait cap q' := by
+  unfold idleWait quietPolls slowPoll
+  split <;> split <;> omega
+
+/-- A change with no signal waits at most this long for the next look. -/
+theorem idleWait_bound (cap : Int) (q : Nat) : idleWait cap q ≤ max (idlePoll cap) slowPoll := by
+  unfold idleWait
+  split <;> omega
+
+/-- With the cap off a long-still screen is looked at every 100 ms exactly. -/
+theorem idleWait_off (cap : Int) (q : Nat) (hc : cap ≤ 0) (h : quietPolls ≤ q) : idleWait cap q = slowPoll := by
+  have := idle_off cap hc
+  simp [idleWait, h, this, slowPoll]
 
 end Finedesktop
