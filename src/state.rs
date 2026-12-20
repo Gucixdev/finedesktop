@@ -147,6 +147,8 @@ pub struct Desktop {
     pub virtual_keyboard_state: smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState,
     /// wp-fractional-scale-v1: each window is told the scale of the screen it is on
     pub fractional_scale_state: smithay::wayland::fractional_scale::FractionalScaleManagerState,
+    /// xdg-foreign: a window of one client names another client's window as its parent (portal dialogs of Firefox, Godot)
+    pub xdg_foreign_state: smithay::wayland::xdg_foreign::XdgForeignState,
     /// wlr-gamma-control: the ramp (red, green, blue one after the other) a client set for each screen, by output name
     pub gamma_client: std::collections::HashMap<String, Vec<u16>>,
     /// the live control of each screen (one at a time)
@@ -246,6 +248,7 @@ impl Desktop {
         let input_method_state = smithay::wayland::input_method::InputMethodManagerState::new::<Self, _>(&dh, move |_| im);
         let virtual_keyboard_state = smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState::new::<Self, _>(&dh, move |_| im);
         let fractional_scale_state = smithay::wayland::fractional_scale::FractionalScaleManagerState::new::<Self>(&dh);
+        let xdg_foreign_state = smithay::wayland::xdg_foreign::XdgForeignState::new::<Self>(&dh);
         let _ = dh.create_global::<Self, smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1, ()>(1, ());
         let session_lock_state = smithay::wayland::session_lock::SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
@@ -342,6 +345,7 @@ impl Desktop {
             input_method_state,
             virtual_keyboard_state,
             fractional_scale_state,
+            xdg_foreign_state,
             gamma_client: Default::default(),
             gamma_claim: Default::default(),
             sess_lock: None,

@@ -66,6 +66,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     unsafe { std::env::set_var("WAYLAND_DISPLAY", &state.socket_name) };
     let sock = ipc::init(&event_loop.handle(), &state.socket_name.to_string_lossy())?;
     unsafe { std::env::set_var("FD_SOCK", &sock) };
+    // portals and other D-Bus activated programs start from the bus, not from us: tell the bus where we are. Only for the real
+    // session; a nested desktop under test must not repoint the bus of the desktop it runs in.
+    if state.drm.is_some() {
+        keys::spawn("command -v dbus-update-activation-environment >/dev/null && dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY FD_SOCK");
+    }
 
     state.widgets.configure(&state.config);
     if config::engine_path(&state.config).is_some_and(|p| p.is_file())

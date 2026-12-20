@@ -40,6 +40,15 @@ impl XdgShellHandler for Desktop {
         self.remove_dead();
     }
 
+    // a parent named through xdg-foreign arrives after the window exists: it becomes a dialog over that parent
+    fn parent_changed(&mut self, surface: ToplevelSurface) {
+        let Some((m, w, i)) = self.find_window(surface.wl_surface()) else { return };
+        let win = self.mons[m].ws[w].clients[i].clone();
+        self.placed.remove(&Desktop::win_info(&win).0);
+        self.dialog_commit(&win);
+        self.retile();
+    }
+
     // the app id arrives after the first commit: rules and hooks need it
     fn app_id_changed(&mut self, _surface: ToplevelSurface) {
         self.refocus();

@@ -219,4 +219,10 @@ impl smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitHandl
     }
 }
 
+impl smithay::wayland::xdg_foreign::XdgForeignHandler for Desktop {
+    fn xdg_foreign_state(&mut self) -> &mut smithay::wayland::xdg_foreign::XdgForeignState {
+        &mut self.xdg_foreign_state
+    }
+}
+
 smithay::delegate_dispatch2!(Desktop);

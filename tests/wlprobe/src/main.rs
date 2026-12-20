@@ -15,6 +15,8 @@
 //!   scale     binds wp-fractional-scale for its toplevel; prints "preferred scale N" (N = 120 times the scale)
 //!   locker    locks the session (ext-session-lock) with a dark red surface on every monitor, unlocks after SECONDS
 //!   gamma     asks every screen for a gamma control (wlr-gamma-control) and sets a red-only ramp; prints "gamma NAME size N" or "gamma failed"
+//!   foreign-export  a toplevel that exports itself (xdg-foreign v2) and prints "foreign handle H"
+//!   foreign-import  a toplevel that makes the window with the handle in $PROBE_HANDLE its parent (as a portal's file chooser does)
 //!   gamma-short  the same, but writes a table that is too short: the desktop must answer with a protocol error
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
 
@@ -27,6 +29,7 @@ use wayland_client::{
     },
 };
 use wayland_protocols_wlr::gamma_control::v1::client::{zwlr_gamma_control_manager_v1, zwlr_gamma_control_v1};
+use wayland_protocols::xdg::foreign::zv2::client::{zxdg_exported_v2, zxdg_exporter_v2, zxdg_imported_v2, zxdg_importer_v2};
 use wayland_protocols::{
     wp::{
         cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1},
@@ -88,6 +91,19 @@ struct App {
     list: Option<ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1>,
     /// locker mode: the lock, to unlock it at the end
     lock: Option<ext_session_lock_v1::ExtSessionLockV1>,
+    exporter: Option<zxdg_exporter_v2::ZxdgExporterV2>,
+    importer: Option<zxdg_importer_v2::ZxdgImporterV2>,
+}
+
+delegate_noop!(App: zxdg_exporter_v2::ZxdgExporterV2);
+delegate_noop!(App: zxdg_importer_v2::ZxdgImporterV2);
+delegate_noop!(App: ignore zxdg_imported_v2::ZxdgImportedV2);
+impl Dispatch<zxdg_exported_v2::ZxdgExportedV2, ()> for App {
+    fn event(_: &mut Self, _: &zxdg_exported_v2::ZxdgExportedV2, e: zxdg_exported_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_exported_v2::Event::Handle { handle } = e {
+            say(&format!("foreign handle {handle}"));
+        }
+    }
 }
 
 fn say(s: &str) {
@@ -501,6 +517,8 @@ fn main() {
         ime_serial: 0,
         list: if mode == "toplevels" { globals.bind(&qh, 1..=1, ()).ok() } else { None },
         lock: None,
+        exporter: globals.bind(&qh, 1..=1, ()).ok(),
+        importer: globals.bind(&qh, 1..=1, ()).ok(),
     };
     if app.shm.is_none() || app.wm_base.is_none() || app.compositor.is_none() || app.seat.is_none() {
         say("error: the compositor lacks shm, xdg_wm_base, wl_compositor or wl_seat");
@@ -512,7 +530,28 @@ fn main() {
         locker(&globals, &mut queue, &mut app, &conn, secs);
         return;
     }
-    let (surface, xs, top) = new_toplevel(&mut app, &qh, TOP, &app_id, None);
+    let (surface, xs, top) = new_toplevel(&mut app, &qh, if mode == "foreign-import" { CHILD } else { TOP }, &app_id, None);
+    if mode == "foreign-export" {
+        match &app.exporter {
+            Some(e) => {
+                let x = e.export_toplevel(&surface, &qh, ());
+                app.keep.push(Box::new(x));
+            }
+            None => say("error: no zxdg_exporter_v2"),
+        }
+    }
+    if mode == "foreign-import" {
+        // the child-sized buffer of this window is found by its id in `keep`
+        app.keep.push(Box::new((CHILD, surface.clone())));
+        match (&app.importer, std::env::var("PROBE_HANDLE")) {
+            (Some(i), Ok(h)) => {
+                let x = i.import_toplevel(h, &qh, ());
+                x.set_parent_of(&surface);
+                app.keep.push(Box::new(x));
+            }
+            _ => say("error: no zxdg_importer_v2 or no PROBE_HANDLE"),
+        }
+    }
     app.top_surface = Some(surface);
     app.top_xdg = Some(xs);
     let top_obj = top;

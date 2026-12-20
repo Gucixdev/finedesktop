@@ -1,0 +1,76 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-portal OUTPUTS=1 ./devqemu headless
+# The file chooser through xdg-desktop-portal (the GTK backend) with contrib/finedesktop-portals.conf: what Firefox, Godot and
+# Steam call. The portal is started by a private session bus, as the real one is started by the user's bus, and is told where
+# the desktop is the way finedesktop does it (dbus-update-activation-environment). The ScreenCast portal is NOT tested.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+out=/tmp/portal; mkdir -p $out /tmp/xdgconf/xdg-desktop-portal /tmp/xdgdata
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock XDG_CURRENT_DESKTOP=finedesktop XDG_SESSION_TYPE=wayland XDG_DATA_HOME=/tmp/xdgdata
+export GTK_USE_PORTAL=0 NO_AT_BRIDGE=1
+
+wins() { fd state json | python3 -c '
+import json,sys
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        print(m["index"], w["id"], w["app"], *w["geometry"])'; }
+
+cat > $out/session.sh <<'EOS'
+dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_DATA_HOME GTK_USE_PORTAL NO_AT_BRIDGE
+gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+  --method org.freedesktop.portal.FileChooser.OpenFile "" "Pick a test file" "{}" > /tmp/portal/call 2>&1
+sleep 60
+EOS
+# one round: a private session bus, one OpenFile call, wait up to $1 seconds for the GTK backend's window
+round() {
+  : > $out/call
+  timeout 90 dbus-run-session -- bash $out/session.sh > $out/session.out 2>&1 &
+  sp=$!
+  w=""; for _ in $(seq $(($1*5))); do w=$(wins | awk '$3=="xdg-desktop-portal-gtk" && $6>0 && $7>0' | head -1); [ -n "$w" ] && break; sleep 0.2; done
+  echo "$w"
+  kill $sp 2>/dev/null; pkill -f 'xdg-desktop-portal' 2>/dev/null; pkill -f dbus-daemon.*session 2>/dev/null; sleep 1
+}
+
+echo "== without the portals config (control)"
+rm -rf /tmp/xdgconf; mkdir -p /tmp/xdgconf/xdg-desktop-portal
+export XDG_CONFIG_HOME=/tmp/xdgconf
+w=$(round 15)
+[ -n "$w" ] && echo "note: the file chooser also opens without the config (the portal then takes the one backend it finds); the config matters when several backends are installed" || echo "note: without the config there is no file chooser"
+
+echo "== file chooser through the portal, with contrib/finedesktop-portals.conf"
+cp "$FD_REPO/contrib/finedesktop-portals.conf" /tmp/xdgconf/xdg-desktop-portal/
+w=$(round 40)
+echo "window: $w"
+[ -n "$w" ] && ok "the portal opened the file chooser: ${w#* * }" || bad "no window; call: $(cat $out/call 2>&1); session: $(head -5 $out/session.out)"
+set -- $w
+[ "${6:-0}" -gt 100 ] 2>/dev/null && [ "${7:-0}" -gt 100 ] 2>/dev/null && ok "it has a size, ${6}x${7}, and is on monitor $(( $1 + 1 ))" || bad "geometry of the chooser: '$w'"
+fd state json >/dev/null && ok "the desktop is still there" || bad "ctl state failed"
+
+echo "== a window whose parent is another client's window (xdg-foreign)"
+probe=$FD_REPO/target/debug/wlprobe
+find_app() { wins | awk -v a="$1" '$3==a && $6>0 && $7>0' | head -1; }
+wait_app() { for _ in $(seq 100); do r=$(find_app "$1"); [ -n "$r" ] && { echo "$r"; return; }; sleep 0.2; done; }
+fd open mon=left "$probe foreign-export 25 probe.fparent > $out/exp" >/dev/null
+for _ in $(seq 100); do h=$(sed -n 's/^foreign handle //p' $out/exp 2>/dev/null); [ -n "$h" ] && break; sleep 0.2; done
+[ -n "$h" ] && ok "the desktop gives out a handle for an exported window" || bad "no handle: $(cat $out/exp 2>&1 | head -3)"
+pa=$(wait_app probe.fparent)
+fd open mon=right "PROBE_HANDLE=$h $probe foreign-import 20 probe.fchild > $out/imp" >/dev/null
+ch=$(wait_app probe.fchild)
+echo "parent: $pa"; echo "child:  $ch"
+set -- $pa; pm=$1 px=$4 py=$5 pw=$6 ph=$7
+set -- $ch; cm=$1 cx=$4 cy=$5 cw=$6 chh=$7
+[ -n "$ch" ] && [ "$pm" = "$cm" ] && ok "the child is on its parent's monitor ($((pm+1)))" || bad "monitors: parent $pm child $cm"
+if [ -n "$ch" ]; then
+  dx=$(( (cx + cw/2) - (px + pw/2) )); dy=$(( (cy + chh/2) - (py + ph/2) ))
+  [ "${dx#-}" -le 3 ] && [ "${dy#-}" -le 3 ] && ok "and centred over it (off by $dx,$dy)" || bad "not centred over the parent: off by $dx,$dy"
+  [ "$cw" -lt "$pw" ] && [ "$chh" -lt "$ph" ] && ok "it floats at its own size (${cw}x${chh}) and does not take a tile" || bad "child ${cw}x${chh} against parent ${pw}x${ph}"
+fi
+fd state json >/dev/null && ok "the desktop is still there after it" || bad "ctl state failed"
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -15 "$FD_LOG"; }
+[ "$fails" = 0 ]

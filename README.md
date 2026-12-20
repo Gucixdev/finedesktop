@@ -211,7 +211,7 @@ to do, not from reading their source for this list. "Checked" means looked for i
     fcitx5 or ibus, an on-screen keyboard, `wtype`); `input_methods = off` hides all three. The VM test commits a string from a
     test input method into a text field and types a key through a virtual keyboard. Not done: `input-method` popups are tracked
     but their placement next to the cursor is not checked with a real IME (fcitx5/ibus are not tested), and any program on the
-    socket may inject keys (no per-client gate until `security-context`, see item 14).
+    socket may inject keys (no per-client gate; `security-context` is listed under item 14 as not done).
 11. **Fractional scale and HiDPI per screen** (done 2026-12-20, tested in the VM): `output = NAME scale=1.5` (0.5 to 4). The
     screen's room is its pixels divided by the scale, windows learn it through `wp_fractional_scale` and `preferred_buffer_scale`
     (sent again when a window moves to a screen with another scale), the bar and panels are enlarged, the pointer and
@@ -238,8 +238,20 @@ to do, not from reading their source for this list. "Checked" means looked for i
     ramp shapes are unit tests. Not done: a real screen (item 2); drivers with a `GAMMA_LUT` property but no legacy gamma
     ioctl; a screen without a table is only logged; no `ctl night` shortcut and no entry in the Ekrany menu yet; the day/night
     switch uses the clock, not the sun. *(idea from GNOME, KDE)*
-14. **Portals for file chooser and the rest** (xdg-desktop-portal backend, or the GTK one wired in): Firefox and Godot open files
-    through it. *(idea from KDE, GNOME)*
+14. **Portals** (file chooser done 2026-12-20, tested in the VM; screen sharing not done): `contrib/finedesktop-portals.conf`
+    picks the GTK backend for the file chooser, app chooser, print and settings (`./install` copies it to
+    `~/.config/xdg-desktop-portal/` when it is not there; an existing file is never touched), and a DRM session tells the user bus
+    where it is (`dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP ...`) so the portal and its backend start
+    with the right environment. `xdg-foreign` (v2) is on, so a portal's dialog names the browser's window as its parent: it
+    floats centred over it, on its monitor, instead of taking a tile. The VM test asks `xdg-desktop-portal` for a file chooser
+    over a private session bus (the portal and the GTK backend start by D-Bus activation) and checks that a window of the
+    backend appears, then exports a window from one client, imports it from another that is born on the other monitor, and
+    checks it floats, centred, on the parent's monitor. Not done: **screen sharing** (the ScreenCast portal needs a backend;
+    `xdg-desktop-portal-wlr` needs `wlr-screencopy`, which smithay lacks, and the installed hyprland one needs Hyprland's own
+    protocols; not tried), the Screenshot portal, `security-context` (Flatpak sandboxes and a per-client gate for the virtual
+    keyboard and screen capture), `xdg-dialog` (modal hint), the real Firefox and Godot dialogs (only the portal path was
+    driven, by `gdbus`), and a portal dialog without a parent still takes a tile (a window rule, item 15, would float it).
+    That the session export reaches the real user bus is not tested (the guest runs no user bus of its own). *(idea from KDE, GNOME)*
 15. **Window rules** by app id and title (monitor, workspace, floating, size), also reachable from `ctl`. *(idea from KDE KWin
     rules)*; the `ctl open` area API is the start of it.
 16. **Keyboard layout per window or per screen and a layout switch key**, sticky and slow keys. *(idea from MATE, GNOME)*

@@ -113,6 +113,13 @@ rollback)
 		cp -p "$dest" "$old"
 	fi
 	put "$new"
+	# the portal backend choice (file chooser through the GTK portal); an existing file of his is never touched
+	conf=${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/finedesktop-portals.conf
+	if [ ! -e "$conf" ] && [ -f "$here/contrib/finedesktop-portals.conf" ]; then
+		mkdir -p "$(dirname "$conf")"
+		cp "$here/contrib/finedesktop-portals.conf" "$conf"
+		echo "installed $conf"
+	fi
 	echo "installed $dest (previous: $old)"
 	echo "used from the next login: systemctl reboot (the bar alone, now: finedesktop ctl bar restart)"
 	;;
