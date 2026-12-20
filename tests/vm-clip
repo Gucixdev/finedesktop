@@ -1,0 +1,57 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-clip OUTPUTS=1 ./devqemu headless
+# What was copied survives its owner closing, history, ctl clip N and clear, a big binary format, a too big one, clip_history = 0.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+t=/tmp/clip; mkdir -p $t
+
+# copy FILE with TYPE in a program that stays up; set $owner to its pid
+copy() { wl-copy --foreground --type "$2" < "$1" > $t/copy.log 2>&1 & owner=$!; sleep 1.2; }
+close_owner() { kill "$owner" 2>/dev/null; wait "$owner" 2>/dev/null; sleep 0.5; }
+paste() { timeout 5 wl-paste --no-newline --type "$1" 2>/dev/null; }
+
+printf 'hello clipboard' > $t/h
+copy $t/h text/plain
+[ "$(paste text/plain)" = "hello clipboard" ] && ok "pasting while the owner is up works" || bad "paste with owner: '$(paste text/plain)'"
+close_owner
+kill -0 "$owner" 2>/dev/null && bad "the owner is still running" || ok "the program that copied is gone"
+[ "$(paste text/plain)" = "hello clipboard" ] && ok "and the text can still be pasted: the desktop kept it" || bad "paste after close: '$(paste text/plain)'"
+
+echo "== history"
+printf 'second' > $t/s; copy $t/s text/plain; close_owner
+[ "$(fd clip list | head -1)" = "1: second" ] && ok "ctl clip list: newest first" || bad "list: $(fd clip list)"
+[ "$(fd clip list | sed -n 2p)" = "2: hello clipboard" ] && ok "and the older one under it" || bad "list 2: $(fd clip list)"
+fd clip 2 | grep -q '^ok' && [ "$(paste text/plain)" = "hello clipboard" ] && ok "ctl clip 2 puts the older text back on the clipboard" || bad "clip 2: '$(paste text/plain)'"
+fd clip 9 | grep -q '^error' && ok "an entry that is not there is an error" || bad "clip 9"
+
+echo "== a big binary format"
+head -c 300000 /dev/urandom > $t/big.bin
+copy $t/big.bin image/png; close_owner
+paste image/png > $t/big.out
+cmp -s $t/big.bin $t/big.out && ok "300 kB of image/png (more than one pipe) comes back whole after the owner closed" || bad "big: $(stat -c %s $t/big.out) bytes, not 300000 and equal"
+
+echo "== too big to keep"
+head -c 5000000 /dev/urandom > $t/huge.bin
+copy $t/huge.bin image/png
+[ "$(paste image/png | wc -c)" = 5000000 ] && ok "5 MB: the owner still serves it while it is up" || bad "huge with owner: $(paste image/png | wc -c) bytes"
+sleep 3.5
+close_owner
+[ "$(paste image/png | wc -c)" = 0 ] && ok "5 MB is over the limit: not kept, the owner stays the owner" || bad "huge after close: $(paste image/png | wc -c) bytes"
+
+echo "== clear and off"
+printf 'again' > $t/a; copy $t/a text/plain; close_owner
+fd clip clear | grep -q '^ok' && [ "$(fd clip list)" = "(empty)" ] && [ -z "$(paste text/plain)" ] && ok "ctl clip clear empties the history and the clipboard" || bad "clear: '$(fd clip list)' '$(paste text/plain)'"
+fd set clip_history 0 > /dev/null
+printf 'off' > $t/o; copy $t/o text/plain
+[ "$(paste text/plain)" = "off" ] && ok "with clip_history 0 the owner still serves" || bad "off with owner"
+close_owner
+[ -z "$(paste text/plain)" ] && [ "$(fd clip list)" = "(empty)" ] && ok "with clip_history 0 nothing is kept: gone with its owner, as before" || bad "off after close: '$(paste text/plain)' '$(fd clip list)'"
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]

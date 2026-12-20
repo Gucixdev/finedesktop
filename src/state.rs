@@ -170,6 +170,7 @@ pub struct Desktop {
     pub last_focus: Option<u32>,
     /// the keyboard layout each window last had (`kb_per_window`)
     pub kb_layouts: std::collections::HashMap<u32, usize>,
+    pub clip: crate::components::clip::Clip,
     /// the window focused now and the one before it (`focus last`)
     pub last_win: Option<Window>,
     pub prev_win: Option<Window>,
@@ -365,6 +366,7 @@ impl Desktop {
             known: Default::default(),
             last_focus: None,
             kb_layouts: Default::default(),
+            clip: Default::default(),
             last_win: None,
             prev_win: None,
             welcome: Default::default(),
@@ -1166,6 +1168,7 @@ impl Desktop {
             Action::Open(spec) => return self.open_window(&spec),
             Action::Win(arg) => return self.win_cmd(&arg),
             Action::Kbd(arg) => return self.kbd_cmd(&arg),
+            Action::Clip(arg) => return self.clip_cmd(&arg),
             Action::OutputRescan => return crate::components::compositor_drm::rescan(self),
             Action::Close => {
                 if let Some(w) = self.focused().map(|(_, w)| w.clone()) {

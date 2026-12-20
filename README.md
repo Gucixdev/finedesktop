@@ -263,7 +263,14 @@ to do, not from reading their source for this list. "Checked" means looked for i
     `grp:` toggle in `kb_options` changes the layout without the compositor knowing, so per-window memory sees it only at the
     next focus change); the layout name in the bar; sticky and slow keys (accessibility, see item 31).
     *(idea from MATE, GNOME)*
-17. **Clipboard history and a clipboard that survives its owner closing** (a small built-in manager, no daemon).
+17. **Clipboard** (done 2026-12-20, tested in the VM with `wl-copy`/`wl-paste`): what a program copies stays pasteable after that
+    program closes (the desktop asks for every format, up to 4 MiB each and 16 MiB together, 8 formats, 3 s, and then owns
+    the clipboard itself; if any format is over a limit the program stays the owner, as before), a history of the last 20 texts
+    (memory only, never written to disk) with `ctl clip [list|N|clear]`, a selection that offers `x-kde-passwordManagerHint`
+    is never read or kept. `clip_history = 0` turns all of it off, `clip_persist = off` keeps only the history.
+    Not done: the primary selection (middle click); X11 programs (no X11 to Wayland bridge yet, see item 14); images in the
+    history (only text is listed); a history picker in the menu or a key; a dead program's *lazy* formats that it renders only
+    on request are asked for once at copy time, which a very slow program can miss (it then stays the owner).
 
 **P2 - speed, memory, power** (each one measured before and after, in the VM with `tests/vm-two-monitors` for wake-ups)
 18. **Idle** (done 2026-12-20 for the render loop: about 15 context switches a second on two screens instead of about 130).
@@ -352,7 +359,7 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
   `size=WxH` (50 to 16384) asks a floating window for that size. Example: `rule = xdg-desktop-portal-gtk float=on size=900x600`.
   The first matching rule wins. `ctl open` takes `float=on` and `size=WxH` too.
 - **windows by id (for agents)**: `ctl state json` lists every window with `id`, `app`, `title`, `ws`, `geometry`, `focused`; the same
-  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus|float|tile`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl kbd [next|prev|N|NAME]` (keyboard layout, see `kb_per_window`), `ctl output rescan` (look at the connectors again: a screen plugged in or out).
+  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus|float|tile`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl kbd [next|prev|N|NAME]` (keyboard layout, see `kb_per_window`), `ctl clip [list|N|clear]` (clipboard history), `ctl output rescan` (look at the connectors again: a screen plugged in or out).
 - **open a window somewhere**: `ctl open [mon=N|left|right|up|down|OUTPUT] [ws=N] [name=T] [tag=a,b] [app=ID] COMMAND` starts COMMAND and puts
   its first new window (with app id `ID`, if given; `*` at the end = prefix) where it says, within 10 s; if that place is
   shown, the focus goes there too. Example: `finedesktop ctl open mon=2 ws=3 name=web firefox`. It wins over restore and

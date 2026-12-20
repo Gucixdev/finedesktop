@@ -87,7 +87,20 @@ impl smithay::wayland::xdg_activation::XdgActivationHandler for Desktop {
 //
 
 impl SelectionHandler for Desktop {
-    type SelectionUserData = ();
+    /// what a clipboard that the desktop owns serves (see `components/clip.rs`)
+    type SelectionUserData = crate::components::clip::Held;
+
+    fn new_selection(&mut self, ty: smithay::wayland::selection::SelectionTarget, source: Option<smithay::wayland::selection::SelectionSource>, _seat: Seat<Self>) {
+        if ty == smithay::wayland::selection::SelectionTarget::Clipboard {
+            self.clip_new(source);
+        }
+    }
+
+    fn send_selection(&mut self, ty: smithay::wayland::selection::SelectionTarget, mime: String, fd: std::os::fd::OwnedFd, _seat: Seat<Self>, held: &Self::SelectionUserData) {
+        if ty == smithay::wayland::selection::SelectionTarget::Clipboard {
+            self.clip_send(&mime, fd, held);
+        }
+    }
 }
 
 impl PrimarySelectionHandler for Desktop {

@@ -53,6 +53,8 @@ pub enum Action {
     OutputRescan,
     /// `kbd [next|prev|N|NAME]`: show or switch the keyboard layout
     Kbd(String),
+    /// `clip [list|N|clear]`: the clipboard history
+    Clip(String),
     Close,
     Quit,
     Reload,
@@ -271,6 +273,10 @@ pub struct Config {
     pub kb_options: String,
     /// every window keeps its own keyboard layout (`ctl kbd` switches it)
     pub kb_per_window: bool,
+    /// how many copied texts `ctl clip` remembers (0 = the clipboard is left alone: no history, no keeping it after its owner closes)
+    pub clip_history: usize,
+    /// keep what was copied after the program that copied it closes
+    pub clip_persist: bool,
     /// shell commands a mode runs when it is entered / left (mode files only)
     pub enter: String,
     pub leave: String,
@@ -357,6 +363,8 @@ impl Default for Config {
             kb_layout: String::new(),
             kb_options: String::new(),
             kb_per_window: false,
+            clip_history: 20,
+            clip_persist: true,
             enter: String::new(),
             leave: String::new(),
             panels: true,
@@ -400,6 +408,7 @@ pub fn parse_action(line: &str) -> Result<Action, String> {
         "win" if !rest.is_empty() => Action::Win(rest.into()),
         "output" if rest == "rescan" => Action::OutputRescan,
         "kbd" => Action::Kbd(rest.into()),
+        "clip" => Action::Clip(rest.into()),
         "close" => Action::Close,
         "quit" => Action::Quit,
         "reload" => Action::Reload,
@@ -593,6 +602,8 @@ impl Config {
             "welcome" => self.panel_files.push(val.into()),
             "kb_layout" => self.kb_layout = val.into(),
             "kb_options" => self.kb_options = val.into(),
+            "clip_history" => self.clip_history = n(val)?.clamp(0, 200) as usize,
+            "clip_persist" => self.clip_persist = matches!(val, "on" | "true" | "yes" | "1"),
             "kb_per_window" => self.kb_per_window = matches!(val, "on" | "true" | "yes" | "1"),
             "engine" => self.engine = val.to_string(),
             "mouse_follows_focus" => self.mouse_follows_focus = matches!(val, "on" | "true" | "yes" | "1"),

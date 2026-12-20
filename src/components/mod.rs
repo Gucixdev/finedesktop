@@ -1,6 +1,7 @@
 pub mod compositor;
 pub mod gamma;
 pub mod kbd;
+pub mod clip;
 pub mod cursor;
 pub mod xwayland;
 pub mod compositor_drm;
