@@ -235,9 +235,10 @@ to do, not from reading their source for this list. "Checked" means looked for i
     number of the neighbouring screen (a floating one that stood on the lost screen is brought in) and the pointer comes along if
     it was there. The last output is never taken away. A rescan runs on a udev change of the card, on `ctl output rescan` and
     when the VT comes back. The VM test unplugs the connector through sysfs, checks windows, globals and a drawn picture after
-    the screen returns, and that the last output stays. Not done: the udev path itself (the guest has no udevd; only the
-    nudge is tested), real monitors and docks, windows do not go back to the screen when it returns, a screen replaced on the
-    same connector between two scans keeps its old mode, a session lock does not cover a screen plugged in while locked
+    the screen returns, and that the last output stays. Windows go back (done 2026-12-20, `tests/vm-hotplug`, 23 ok): a
+    window that an unplug brought to another screen returns to its own workspace when a screen of that name comes back, unless the
+    user moved it meanwhile (then it stays where they put it). Not done: the udev path itself (the guest has no udevd; only the
+    nudge is tested), real monitors and docks, a screen replaced on the same connector between two scans keeps its old mode, a session lock does not cover a screen plugged in while locked
     (it stays black).
 13. **Gamma / night light** (done 2026-12-20, protocol and logic tested in the VM, the effect on a real screen NOT tested):
     `wlr-gamma-control` (gammastep, wlsunset: one control per screen, its ramp wins while it lives and the screen goes back when

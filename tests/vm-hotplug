@@ -29,11 +29,16 @@ outputs_seen() { WAYLAND_DISPLAY=$sock "$probe" globals 2>/dev/null | grep -c 'w
 [ "$(outputs_seen)" = 2 ] && ok "two wl_output globals at the start" || bad "wl_output globals at the start: $(outputs_seen)"
 
 echo "== a window on each screen"
-fd open mon=left "$probe plain 60 probe.left > $out/left" >/dev/null
-fd open mon=right "$probe plain 60 probe.right > $out/right" >/dev/null
+fd open mon=left app=probe.left "$probe plain 60 probe.left > $out/left" >/dev/null
+fd open mon=right app=probe.right "$probe plain 60 probe.right > $out/right" >/dev/null
 l=$(wait_win probe.left); r=$(wait_win probe.right); set -- $r
 [ "${l%% *}" = 0 ] && [ "$1" = 1 ] && ok "probe.left on monitor 1, probe.right on monitor 2" || bad "placement: left='$l' right='$r'"
 rid=$2
+
+fd open mon=right app=probe.stay "$probe plain 60 probe.stay > $out/stay" >/dev/null
+s=$(wait_win probe.stay); set -- $s
+[ "$1" = 1 ] && ok "probe.stay is on monitor 2 as well" || bad "probe.stay: '$s'"
+sid=$2
 
 echo "== monitor 2 is unplugged"
 echo off > $conn/status
@@ -47,9 +52,23 @@ kill -0 "$FD_PID" 2>/dev/null && ok "the desktop is still running" || bad "the d
 g=$(fd state json | python3 -c 'import json,sys; m=json.load(sys.stdin)["monitors"][0]; print(*m["geometry"])')
 [ "$g" = "0 0 1280 720" ] && ok "the remaining monitor is 1280x720 at 0,0" || bad "geometry of the remaining monitor: $g"
 
+# the user moves one of the two to workspace 2 of the screen that is left: it must not be taken back
+fd win "$sid" move ws=2 >/dev/null
+
 echo "== monitor 2 is plugged in again"
 echo on > $conn/status
 res=$(fd output rescan); echo "$res" | grep -q 'changed' && ok "rescan: $res" || bad "rescan said: $res"
+p=$(find_win probe.right); set -- $p
+[ "$1" = 1 ] && [ "$2" = "$rid" ] && ok "probe.right went back to monitor 2 (id $2)" || bad "probe.right after the return: '$p'"
+p=$(fd state json | python3 -c '
+import json,sys
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]=="probe.stay": print(m["index"], w["ws"])')
+[ "$p" = "0 2" ] && ok "probe.stay, moved by the user meanwhile, stayed where they put it" || bad "probe.stay after the return: '$p'"
+p=$(find_win probe.left); [ "${p%% *}" = 0 ] && ok "probe.left stayed on monitor 1" || bad "probe.left: '$p'"
+# the picture check below wants one window on the returned screen
+pkill -f 'plain 60 probe.right'; sleep 1
 [ "$(n_mon)" = 2 ] && ok "two monitors again" || bad "monitors after replug: $(n_mon)"
 [ "$(outputs_seen)" = 2 ] && ok "two wl_output globals again" || bad "wl_output globals after replug: $(outputs_seen)"
 fd open mon=right "$x11 x11probe 12 > $out/x11b" >/dev/null

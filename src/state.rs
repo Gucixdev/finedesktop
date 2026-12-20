@@ -44,6 +44,18 @@ pub struct Mon {
     pub bar: Option<Bar>,
 }
 
+/// A window that was brought to another screen when its own was unplugged, and where it landed: when a screen of that name
+/// returns, the window goes back, unless the user has moved it since.
+pub struct Orphan {
+    pub id: u32,
+    /// the screen it came from, and its workspace there
+    pub from: String,
+    pub ws: usize,
+    /// where the unplug put it
+    pub to: String,
+    pub to_ws: usize,
+}
+
 pub struct Desktop {
     pub start_time: std::time::Instant,
     pub socket_name: OsString,
@@ -160,6 +172,8 @@ pub struct Desktop {
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
     /// wlr-screencopy frames that have a buffer and wait for the next draw of their screen
     pub wlr_frames: Vec<crate::handlers::screencopy::Pending>,
+    /// windows that wait for their screen to come back
+    pub orphans: Vec<Orphan>,
     /// wlr-foreign-toplevel-management: the programs that listen
     pub toplevel_mgrs: Vec<crate::handlers::toplevel_mgmt::Mgr>,
     pub security_context: smithay::wayland::security_context::SecurityContextState,
@@ -372,6 +386,7 @@ impl Desktop {
             gamma_claim: Default::default(),
             sess_lock: None,
             copy_sessions: Vec::new(),
+            orphans: Vec::new(),
             toplevel_mgrs: Vec::new(),
             security_context,
             copy_frames: Vec::new(),
@@ -525,7 +540,38 @@ impl Desktop {
         // the space keeps its own idea of the place: what the clients (grim, popups, xdg-output) are told is the output's state
         output.change_current_state(None, None, None, Some(at.into()));
         let ws = (0..self.config.workspaces).map(|_| self.new_workspace()).collect();
+        let name = output.name();
         self.mons.push(Mon { output, ws, cur: 0, bar: None });
+        self.return_orphans(&name);
+    }
+
+    /// A screen came back: the windows that left it when it was unplugged go home (to the same workspace number), unless the
+    /// user has moved them since (then they are not where the unplug left them, and stay where they are).
+    fn return_orphans(&mut self, name: &str) {
+        let (back, rest): (Vec<Orphan>, Vec<Orphan>) = std::mem::take(&mut self.orphans).into_iter().partition(|o| o.from == name);
+        self.orphans = rest;
+        let Some(new) = self.mons.iter().position(|m| m.output.name() == name) else { return };
+        let mut moved = false;
+        for o in back {
+            let Some(src) = self.mons.iter().position(|m| m.output.name() == o.to) else { continue };
+            let Some(ws) = self.mons[src].ws.get_mut(o.to_ws) else { continue };
+            let Some(pos) = ws.clients.iter().position(|c| Desktop::win_info(c).0 == o.id) else { continue };
+            let w = ws.clients.remove(pos);
+            ws.focus = ws.focus.min(ws.clients.len().saturating_sub(1));
+            // a floating window keeps its place on the screen it was brought to: put it on this one
+            if self.floating.contains(&o.id)
+                && let Some(a) = self.usable_area(new)
+            {
+                self.space.map_element(w.clone(), (a.x + 40, a.y + 40), false);
+            }
+            let k = o.ws.min(self.mons[new].ws.len() - 1);
+            self.mons[new].ws[k].clients.push(w);
+            moved = true;
+        }
+        if moved {
+            self.bar_dirty = true;
+            self.refocus();
+        }
     }
 
     /// An output went away (a screen unplugged): its windows go to the same workspace number of a neighbouring screen, its
@@ -539,6 +585,7 @@ impl Desktop {
             l.layer_surface().send_close();
         }
         let gone = self.mons.remove(mi);
+        let gone_name = gone.output.name();
         self.space.unmap_output(output);
         let to = mi.saturating_sub(1).min(self.mons.len() - 1);
         if self.focus_mon == mi {
@@ -558,6 +605,12 @@ impl Desktop {
                 self.space.map_element(w.clone(), (a.x + 40, a.y + 40), false);
             }
             let k = wi.min(self.mons[to].ws.len() - 1);
+            let id = Desktop::win_info(&w).0;
+            self.orphans.retain(|o| o.id != id);
+            if self.orphans.len() >= 256 {
+                self.orphans.remove(0);
+            }
+            self.orphans.push(Orphan { id, from: gone_name.clone(), ws: wi, to: self.mons[to].output.name(), to_ws: k });
             self.mons[to].ws[k].clients.push(w);
         }
         if !self.mons.iter().any(|m| self.space.output_geometry(&m.output).is_some_and(|g| g.to_f64().contains(self.pointer_loc))) {
