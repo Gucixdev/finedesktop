@@ -21,5 +21,7 @@ echo "note: idle 10 s: $nd draws, $nf flips, $ns context switches, cpu $nc ms"
 [ "$nf" -le 60 ] && ok "flips in 10 s: $nf (limit 60)" || bad "flips: $nf"
 [ "$ns" -le 300 ] && ok "context switches in 10 s: $ns (limit 300)" || bad "context switches: $ns"
 [ "$nf" -ge 5 ] && ok "the clock does reach the screen ($nf flips)" || bad "no flips at all: a frozen screen?"
+w=$(grep -c 'non-existent source' "$FD_LOG")
+[ "$w" = 0 ] && ok "no calloop warning about a non-existent source (it was one a second per screen)" || bad "$w calloop warnings 'non-existent source'"
 [ "$fails" = 0 ] && echo "ALL OK" || echo "$fails check(s) FAILED"
 [ "$fails" = 0 ]

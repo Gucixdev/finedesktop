@@ -315,8 +315,9 @@ to do, not from reading their source for this list. "Checked" means looked for i
     there when it first draws; after that it can be moved. A bad value of any key of `ctl open` is now an error (before, `size=bad`
     started the command with that word). Not done: percentages (`area=10%,10%,50%,50%`), a place that follows the screen when it
     is resized or unplugged.
-28. **Calloop warning** `Received an event for non-existent source` (in the log of both old and new builds): a source is removed
-    while an event for it is queued; find which one.
+28. **Calloop warning** `Received an event for non-existent source` (done 2026-12-20; it was 199 lines in one `vm-clients` run, 0 now,
+    `tests/vm-idle` fails on any): the cause was `arm()` replacing a draw timer that was already due, once a second for each
+    screen. A timer that is due as soon as the new one is wanted is now kept.
 29. **Lean proofs**: rebuild after the idle change (no `lake` on this machine), keep the oracle and audit in step with the code.
 30. **A crash that does not take the session down**: restart the bar and panels when they die (they are separate processes), keep
     window layout across a compositor restart. *(idea from COSMIC, KDE)*

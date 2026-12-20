@@ -92,6 +92,8 @@ struct Head {
     queued: bool,
     /// the draw that is scheduled (`kick`, or the retry after an error), so a second kick replaces it, never stacks
     wake: Option<RegistrationToken>,
+    /// when that scheduled draw is due
+    wake_at: std::time::Instant,
 }
 
 /// Everything the DRM backend owns; lives in `Desktop::drm`.
@@ -383,7 +385,7 @@ fn bring_up(state: &mut Desktop, d: &mut Drm, conn: connector::Handle, info: &co
     }
     let gamma_len = if state.config.gamma_dry_run { 256 } else { d.drm.get_crtc(crtc).map(|c| c.gamma_length()).unwrap_or(0) };
     tracing::info!("output {name}: gamma table of {gamma_len} steps{}", if gamma_len == 0 { " (none: no night light here)" } else { "" });
-    d.heads.insert(crtc, Head { output, global, conn, gamma_len, gamma_applied: Some(Want::Neutral), compositor, last: std::time::Instant::now(), waiting: false, queued: false, wake: None });
+    d.heads.insert(crtc, Head { output, global, conn, gamma_len, gamma_applied: Some(Want::Neutral), compositor, last: std::time::Instant::now(), waiting: false, queued: false, wake: None, wake_at: std::time::Instant::now() });
     state.emit(crate::components::hooks::Event::output(name));
     Ok(())
 }
@@ -507,6 +509,13 @@ pub fn turn(state: &mut Desktop) {
 
 /// Schedule the next draw of `head` after `delay`, replacing the one that is scheduled.
 fn arm(handle: &smithay::reexports::calloop::LoopHandle<'static, Desktop>, head: &mut Head, crtc: crtc::Handle, delay: Duration) {
+    // a draw already due as soon as this one stays: replacing a timer that is about to fire is what made calloop warn about
+    // "an event for a non-existent source" once a second
+    let due = std::time::Instant::now() + delay;
+    if head.wake.is_some() && head.wake_at <= due {
+        return;
+    }
+    head.wake_at = due;
     if let Some(t) = head.wake.take() {
         handle.remove(t);
     }
