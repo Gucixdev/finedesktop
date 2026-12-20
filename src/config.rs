@@ -213,6 +213,8 @@ pub struct Config {
     pub hide_cursor_typing: bool,
     /// `xwayland = on|off`: run an X server for X11 programs (Steam, Wine, old toolkits)
     pub xwayland: bool,
+    /// `screencopy = on|off`: let programs capture the screen (grim, OBS, screen sharing) through ext-image-copy-capture; read at start
+    pub screencopy: bool,
     /// `accel_profile = flat|adaptive`, `left_handed`, `middle_emulation`, `disable_while_typing`: libinput, every device that has them
     pub accel_flat: bool,
     pub left_handed: bool,
@@ -306,6 +308,7 @@ impl Default for Config {
             tap_to_click: false,
             hide_cursor_typing: true,
             xwayland: true,
+            screencopy: true,
             accel_flat: false,
             left_handed: false,
             middle_emulation: false,
@@ -536,6 +539,7 @@ impl Config {
             "pointer_speed" => self.pointer_speed = f(val)?.clamp(-1.0, 1.0),
             "natural_scroll" => self.natural_scroll = matches!(val, "on" | "true" | "yes" | "1"),
             "tap_to_click" => self.tap_to_click = matches!(val, "on" | "true" | "yes" | "1"),
+            "screencopy" => self.screencopy = matches!(val, "on" | "true" | "yes" | "1"),
             "xwayland" => self.xwayland = matches!(val, "on" | "true" | "yes" | "1"),
             "hide_cursor_typing" => self.hide_cursor_typing = matches!(val, "on" | "true" | "yes" | "1"),
             "accel_profile" => self.accel_flat = match val { "flat" => true, "adaptive" => false, _ => return Err("accel_profile is flat or adaptive".into()) },

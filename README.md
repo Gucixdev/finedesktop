@@ -190,8 +190,12 @@ to do, not from reading their source for this list. "Checked" means looked for i
    (blue window filling the tile, dialog on top). **Not done yet**: the clipboard between X11 and Wayland programs (needs
    `SelectionHandler`), drag and drop, X11 window move/resize by the user (the layout places them), restarting a crashed
    Xwayland.
-7. **Screenshots and screen recording**: `ext-image-copy-capture` / `wlr-screencopy` (grim, OBS) and a PipeWire portal for
-   screen sharing in Firefox and Discord. *(idea from GNOME, KDE, COSMIC)*
+7. **Screenshots and screen recording**: **half done**. `ext-image-copy-capture-v1` on outputs works (shm buffers, no cursor in the
+   picture, `screencopy = off` hides it, read at start): `grim` captures one monitor or both, seen in the VM (pixel counts of a
+   known window). Not done: `wlr-screencopy` (smithay has none: `wf-recorder` and older OBS need it, they can use
+   `ctl screenrecord`), toplevel sources (capture one window), dmabuf buffers (the copy goes through the CPU), the cursor in the
+   picture, and the PipeWire portal for screen sharing in Firefox and Discord (needs a portal backend, see item 14).
+   *(idea from GNOME, KDE, COSMIC)*
 8. **Lock screen and idle**: `ext-session-lock` (a locker that is not part of the compositor), `ext-idle-notify` (so
    swayidle-style tools and video players work), and key-binding inhibit for remote desktops and VMs.
 9. **`ext-foreign-toplevel-list` / `wlr-foreign-toplevel`**: external panels, task switchers and `ctl` agents see the windows.

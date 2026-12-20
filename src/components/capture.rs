@@ -145,6 +145,7 @@ fn finish_rec(r: Rec) {
 
 /// Called by each backend right before it draws `output`. Does nothing unless a shot or a recording wants this frame.
 pub fn service(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) {
+    serve_copy_frames(state, renderer, output);
     let c = &state.capture;
     let want_rec = c.rec.as_ref().is_some_and(|r| Instant::now() >= r.next);
     if (c.shots.is_empty() && !want_rec) || state.mons.get(state.focus_mon).is_none_or(|m| m.output != *output) {
@@ -182,6 +183,45 @@ pub fn service(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
                 r.next = now + r.every;
             }
         }
+}
+
+/// The frames that programs asked for through ext-image-copy-capture: one render of the output serves all of them.
+fn serve_copy_frames(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) {
+    use smithay::wayland::shm::with_buffer_contents_mut;
+    use smithay::reexports::wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::FailureReason;
+    if !state.copy_frames.iter().any(|(o, _)| o == output) {
+        return;
+    }
+    let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut state.copy_frames).into_iter().partition(|(o, _)| o == output);
+    state.copy_frames = rest;
+    let shot = grab(state, renderer, output);
+    let now: Duration = smithay::utils::Clock::<smithay::utils::Monotonic>::new().now().into();
+    for (_, frame) in mine {
+        let Ok((w, h, rgba)) = &shot else {
+            frame.fail(FailureReason::Unknown);
+            continue;
+        };
+        let written = with_buffer_contents_mut(&frame.buffer(), |ptr, len, data| {
+            let ok_format = matches!(data.format, smithay::reexports::wayland_server::protocol::wl_shm::Format::Argb8888 | smithay::reexports::wayland_server::protocol::wl_shm::Format::Xrgb8888);
+            let (stride, off) = (data.stride as usize, data.offset as usize);
+            if !ok_format || data.width != *w || data.height != *h || stride < *w as usize * 4 || off + stride * *h as usize > len {
+                return false;
+            }
+            // SAFETY: the pointer is valid for `len` bytes while this closure runs, and the range was checked above
+            let dst = unsafe { std::slice::from_raw_parts_mut(ptr.add(off), stride * *h as usize) };
+            for (y, row) in rgba.chunks(*w as usize * 4).enumerate() {
+                for (x, px) in row.chunks_exact(4).enumerate() {
+                    // RGBA in, B G R A out (both wl_shm formats are little-endian 32 bit); X has no alpha
+                    dst[y * stride + x * 4..][..4].copy_from_slice(&[px[2], px[1], px[0], 255]);
+                }
+            }
+            true
+        });
+        match written {
+            Ok(true) => frame.success(Transform::Normal, None, now),
+            _ => frame.fail(FailureReason::BufferConstraints),
+        }
+    }
 }
 
 /// The monitor as RGBA bytes, top row first.

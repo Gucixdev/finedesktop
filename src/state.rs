@@ -128,6 +128,12 @@ pub struct Desktop {
     pub xwm: Option<smithay::xwayland::X11Wm>,
     /// X11 windows that no workspace owns (menus, tooltips: override-redirect), drawn where they put themselves
     pub x11_free: Vec<smithay::desktop::Window>,
+    /// screen capture by other programs (handlers/capture.rs): the globals, the open sessions, the frames waiting for the next draw
+    pub image_capture_source: smithay::wayland::image_capture_source::ImageCaptureSourceState,
+    pub output_capture_source: smithay::wayland::image_capture_source::OutputCaptureSourceState,
+    pub image_copy_capture: smithay::wayland::image_copy_capture::ImageCopyCaptureState,
+    pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
+    pub copy_frames: Vec<(smithay::output::Output, smithay::wayland::image_copy_capture::Frame)>,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
@@ -210,6 +216,12 @@ impl Desktop {
         // Notify clients that we have a keyboard, for the sake of the example we assume that keyboard is always present.
         // You may want to track keyboard hot-plug in real compositor.
         let config = Config::load();
+        // hidden from every client when `screencopy = off` (the globals exist, the filter shows them to nobody)
+        let screencopy = config.screencopy;
+        let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
+        let output_capture_source =
+            smithay::wayland::image_capture_source::OutputCaptureSourceState::new_with_filter::<Self, _>(&dh, move |_| screencopy);
+        let image_copy_capture = smithay::wayland::image_copy_capture::ImageCopyCaptureState::new_with_filter::<Self, _>(&dh, move |_| screencopy);
         seat.add_keyboard(Self::xkb(&config), config.kb_repeat_delay, config.kb_repeat_rate).unwrap();
 
         // Notify clients that we have a pointer (mouse)
@@ -288,6 +300,11 @@ impl Desktop {
             xwayland_shell_state,
             xwm: None,
             x11_free: Vec::new(),
+            image_capture_source,
+            output_capture_source,
+            image_copy_capture,
+            copy_sessions: Vec::new(),
+            copy_frames: Vec::new(),
             barsup: Default::default(),
             launchsup: Default::default(),
             desksup: Default::default(),

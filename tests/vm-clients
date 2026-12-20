@@ -133,6 +133,26 @@ if [ -n "$p" ]; then
   [ -z "$(find_win x11probe)" ] && ok "closing the X11 window removed it" || bad "the X11 window is still there after close"
 else bad "the X11 window never appeared (DISPLAY=${DISPLAY:-unset})"; fi
 
+echo "== screen capture by another program (grim, ext-image-copy-capture)"; dump=
+fd open mon=right "$x11 x11probe 12 > $out/x11b" >/dev/null
+p=$(wait_win x11probe); sleep 1
+# P6 ppm: header then RGB; the X11 window is plain 0x336699 and fills the second monitor below the bar
+ppm_check() { python3 - "$1" "$2" "$3" <<'PY'
+import sys
+d=open(sys.argv[1],"rb").read()
+magic,w,h,mx,rest=d.split(None,4); w,h=int(w),int(h)
+want_w=int(sys.argv[2]); blue=0
+px=rest[-w*h*3:]
+for i in range(0,len(px),3):
+    if px[i]==0x33 and px[i+1]==0x66 and px[i+2]==0x99: blue+=1
+print(f"{w}x{h} blue={blue}")
+sys.exit(0 if w==want_w and blue>int(sys.argv[3]) else 1)
+PY
+}
+WAYLAND_DISPLAY=$sock grim -t ppm -o Virtual-2 $out/cap2.ppm 2>$out/grim.err && r=$(ppm_check $out/cap2.ppm 1280 300000) && ok "grim captured monitor 2: $r" || bad "grim on monitor 2 failed: $(cat $out/grim.err) $r"
+WAYLAND_DISPLAY=$sock grim -t ppm $out/capall.ppm 2>$out/grim.err && r=$(ppm_check $out/capall.ppm 2560 300000) && ok "grim captured both monitors: $r" || bad "grim on all monitors failed: $(cat $out/grim.err) $r"
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
 dump=; echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
 [ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
 [ "$fails" = 0 ]
