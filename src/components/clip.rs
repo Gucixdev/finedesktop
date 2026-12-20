@@ -15,7 +15,7 @@ use smithay::reexports::calloop::{
     timer::{TimeoutAction, Timer},
 };
 use smithay::wayland::selection::{
-    SelectionSource,
+    SelectionSource, SelectionTarget,
     data_device::{clear_data_device_selection, request_data_device_client_selection, set_data_device_selection},
 };
 use std::collections::VecDeque;
@@ -75,7 +75,7 @@ fn wanted(mime: &str) -> bool {
     !matches!(mime, "TARGETS" | "SAVE_TARGETS" | "MULTIPLE" | "TIMESTAMP" | "DELETE") && !mime.is_empty()
 }
 
-fn secret(mimes: &[String]) -> bool {
+pub fn secret(mimes: &[String]) -> bool {
     mimes.iter().any(|m| m.to_lowercase().contains("passwordmanagerhint"))
 }
 
@@ -192,7 +192,8 @@ impl Desktop {
     fn clip_serve(&mut self, held: Vec<(String, Vec<u8>)>) {
         let mimes: Vec<String> = held.iter().map(|(m, _)| m.clone()).collect();
         let dh = self.display_handle.clone();
-        set_data_device_selection(&dh, &self.seat.clone(), mimes, Arc::new(held));
+        set_data_device_selection(&dh, &self.seat.clone(), mimes.clone(), Arc::new(held));
+        self.x11_selection(SelectionTarget::Clipboard, Some(mimes));
     }
 
     /// A client reads the clipboard we own: write the bytes without ever blocking the desktop.
@@ -238,6 +239,7 @@ impl Desktop {
                 self.clip.job = None;
                 let dh = self.display_handle.clone();
                 clear_data_device_selection(&dh, &self.seat.clone());
+                self.x11_selection(SelectionTarget::Clipboard, None);
                 "ok".into()
             }
             n => match n.parse::<usize>().ok().filter(|i| *i >= 1).and_then(|i| self.clip.hist.get(i - 1).cloned()) {

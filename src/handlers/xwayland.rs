@@ -4,6 +4,11 @@
 use smithay::{
     desktop::Window,
     utils::{Logical, Rectangle},
+    wayland::selection::{
+        SelectionTarget,
+        data_device::{clear_data_device_selection, current_data_device_selection_userdata, request_data_device_client_selection, set_data_device_selection},
+        primary_selection::{clear_primary_selection, current_primary_selection_userdata, request_primary_client_selection, set_primary_selection},
+    },
     wayland::xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
     xwayland::{
         X11Surface, X11Wm, XwmHandler,
@@ -25,6 +30,25 @@ impl XWaylandShellHandler for Desktop {
 }
 
 impl Desktop {
+    /// Tell the X11 side what a Wayland client copied (`None`: nothing is selected now). The X11 programs then read it through
+    /// `XwmHandler::send_selection`.
+    pub fn x11_selection(&mut self, ty: SelectionTarget, mimes: Option<Vec<String>>) {
+        if let Some(xwm) = self.xwm.as_mut() {
+            if let Err(e) = xwm.new_selection(ty, mimes) {
+                tracing::debug!("x11 selection: {e}");
+            }
+        }
+    }
+
+    /// A Wayland program reads what an X11 program copied.
+    pub fn x11_read(&mut self, ty: SelectionTarget, mime: String, fd: std::os::fd::OwnedFd) {
+        if let Some(xwm) = self.xwm.as_mut() {
+            if let Err(e) = xwm.send_selection(ty, mime, fd) {
+                tracing::debug!("x11 selection read: {e}");
+            }
+        }
+    }
+
     /// Drop an X11 window from whatever holds it: its workspace, or the free list.
     fn forget_x11(&mut self, window: &X11Surface) {
         self.x11_free.retain(|w| w.x11_surface() != Some(window));
@@ -102,6 +126,63 @@ impl XwmHandler for Desktop {
         }
         if let Some(w) = self.x11_free.iter().find(|w| w.x11_surface() == Some(&window)).cloned() {
             self.space.map_element(w, geometry.loc, false);
+        }
+    }
+
+    /// X11 programs may read and set the selections: the X11 server has no notion of focus to hold them back with.
+    fn allow_selection_access(&mut self, _xwm: XwmId, _selection: SelectionTarget) -> bool {
+        true
+    }
+
+    /// An X11 program reads what a Wayland client (or the desktop itself, see `clip.rs`) holds.
+    fn send_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_type: String, fd: std::os::fd::OwnedFd) {
+        let seat = self.seat.clone();
+        let held = match selection {
+            SelectionTarget::Clipboard => current_data_device_selection_userdata(&seat).map(|h| h.clone()),
+            SelectionTarget::Primary => current_primary_selection_userdata(&seat).map(|h| h.clone()),
+        };
+        match held {
+            // the desktop holds the bytes itself
+            Some(h) if !h.is_empty() => self.clip_send(&mime_type, fd, &h),
+            // a Wayland client holds them (a selection that X11 owns is never asked from here)
+            _ => {
+                let r = match selection {
+                    SelectionTarget::Clipboard => request_data_device_client_selection::<Desktop>(&seat, mime_type, fd).map_err(|e| e.to_string()),
+                    SelectionTarget::Primary => request_primary_client_selection::<Desktop>(&seat, mime_type, fd).map_err(|e| e.to_string()),
+                };
+                if let Err(e) = r {
+                    tracing::debug!("x11 read of a wayland selection: {e}");
+                }
+            }
+        }
+    }
+
+    /// An X11 program copied: Wayland programs see a selection that the desktop serves by asking that program (held: nothing).
+    fn new_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_types: Vec<String>) {
+        let dh = self.display_handle.clone();
+        let seat = self.seat.clone();
+        let nothing = std::sync::Arc::new(Vec::new());
+        match selection {
+            SelectionTarget::Clipboard => set_data_device_selection(&dh, &seat, mime_types, nothing),
+            SelectionTarget::Primary => set_primary_selection(&dh, &seat, mime_types, nothing),
+        }
+    }
+
+    /// An X11 program gave up its selection: clear it only if it is the one that holds it.
+    fn cleared_selection(&mut self, _xwm: XwmId, selection: SelectionTarget) {
+        let dh = self.display_handle.clone();
+        let seat = self.seat.clone();
+        match selection {
+            SelectionTarget::Clipboard => {
+                if current_data_device_selection_userdata(&seat).is_some_and(|h| h.is_empty()) {
+                    clear_data_device_selection(&dh, &seat);
+                }
+            }
+            SelectionTarget::Primary => {
+                if current_primary_selection_userdata(&seat).is_some_and(|h| h.is_empty()) {
+                    clear_primary_selection(&dh, &seat);
+                }
+            }
         }
     }
 

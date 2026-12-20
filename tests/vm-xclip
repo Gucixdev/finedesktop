@@ -1,0 +1,77 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: cargo build -p x11probe && SCRIPT=tests/vm-xclip OUTPUTS=1 ./devqemu headless
+# The clipboard and the primary selection between X11 and Wayland programs, both ways (x11probe is the X11 side, wl-copy and
+# wl-paste the Wayland side): what an X11 program copies is pasteable in Wayland, what a Wayland program copies is pasteable in X11,
+# also after that program closed (the desktop holds it), and that a later copy replaces an earlier one on both sides.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+x11=$FD_REPO/target/debug/x11probe
+out=/tmp/xclip; mkdir -p $out
+wl_paste() { timeout 5 wl-paste "$@" --no-newline 2>/dev/null; }
+# wait until the Wayland side itself sees TEXT ($1: wl-paste arguments), so the desktop has the selection before X11 asks
+seen() { for _ in $(seq 40); do [ "$(wl_paste $1)" = "$2" ] && return 0; sleep 0.2; done; return 1; }
+wait_line() { for _ in $(seq 100); do grep -q "$2" "$out/$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+# an X11 program that asks for the selection ($2 = extra argument) and prints what it got in $out/$1
+x11_paste() { : > $out/$1; fd open "$x11 $1 paste ${2:-} 4 > $out/$1" >/dev/null; wait_line $1 '^\(pasted\|paste failed\)'; sed -n 's/^\(pasted .*\|paste failed\)$/\1/p' $out/$1 | head -1; }
+close_x11() { local id; id=$(fd state json | python3 -c '
+import json,sys
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]==sys.argv[1]: print(w["id"]); sys.exit()' "$1"); [ -n "$id" ] && fd win "$id" close >/dev/null; sleep 1; }
+sleep 2
+
+echo "== X11 copies, Wayland pastes"
+: > $out/c1; fd open "$x11 xc1 copy=from-x11 20 > $out/c1" >/dev/null
+wait_line c1 '^owned' && ok "the X11 program owns the clipboard" || bad "x11probe never owned the clipboard (DISPLAY=${DISPLAY:-unset}): $(cat $out/c1)"
+sleep 1
+types=$(timeout 5 wl-paste -l 2>&1 | tr '\n' ' ')
+echo "     formats offered to Wayland: $types"
+[ "$(wl_paste)" = "from-x11" ] && ok "wl-paste gets the text that the X11 program copied" || bad "wl-paste after an X11 copy: '$(wl_paste)' (formats: $types)"
+# smithay's X11 side offers UTF8_STRING as text/plain;charset=utf-8 only (a program that asks for plain text/plain gets nothing)
+case "$types" in *"text/plain;charset=utf-8"*) ok "Wayland is offered text/plain;charset=utf-8";; *) bad "no utf-8 text format offered: $types";; esac
+close_x11 xc1
+
+echo "== Wayland copies, X11 pastes"
+printf 'from-wayland' | wl-copy --foreground > $out/wc.log 2>&1 & owner=$!
+seen "" from-wayland
+r=$(x11_paste xp1)
+[ "$r" = "pasted from-wayland" ] && ok "an X11 program pastes what wl-copy copied" || bad "x11 paste after wl-copy: '$r'"
+close_x11 xp1
+echo "== the Wayland program closes: the desktop holds the text for X11"
+kill "$owner" 2>/dev/null; wait "$owner" 2>/dev/null; sleep 1
+r=$(x11_paste xp2)
+[ "$r" = "pasted from-wayland" ] && ok "after wl-copy closed, X11 still pastes it" || bad "x11 paste after the owner closed: '$r'"
+close_x11 xp2
+
+echo "== the newest copy wins on both sides"
+: > $out/c2; fd open "$x11 xc2 copy=newer-x11 20 > $out/c2" >/dev/null; wait_line c2 '^owned'; sleep 1
+[ "$(wl_paste)" = "newer-x11" ] && ok "an X11 copy replaces the Wayland one" || bad "wl-paste: '$(wl_paste)'"
+printf 'newest-wayland' | wl-copy --foreground > $out/wc2.log 2>&1 & owner=$!; seen "" newest-wayland
+r=$(x11_paste xp3)
+[ "$r" = "pasted newest-wayland" ] && ok "a Wayland copy replaces the X11 one" || bad "x11 paste: '$r'"
+close_x11 xp3; kill "$owner" 2>/dev/null; wait "$owner" 2>/dev/null; close_x11 xc2
+
+echo "== the primary selection (middle click) both ways"
+: > $out/c3; fd open "$x11 xc3 primary copy=primary-x11 20 > $out/c3" >/dev/null
+wait_line c3 '^owned' && ok "the X11 program owns PRIMARY" || bad "no PRIMARY owner: $(cat $out/c3)"
+sleep 1
+[ "$(wl_paste --primary)" = "primary-x11" ] && ok "wl-paste --primary gets what the X11 program selected" || bad "wl-paste --primary: '$(wl_paste --primary)'"
+close_x11 xc3
+printf 'primary-wayland' | wl-copy --primary --foreground > $out/wc3.log 2>&1 & owner=$!; seen --primary primary-wayland
+r=$(x11_paste xp4 primary)
+[ "$r" = "pasted primary-wayland" ] && ok "an X11 program pastes PRIMARY set by Wayland" || bad "x11 PRIMARY paste: '$r'"
+close_x11 xp4; kill "$owner" 2>/dev/null; wait "$owner" 2>/dev/null
+
+echo "== nothing selected: X11 asks and is refused, the desktop stays up"
+fd clip clear >/dev/null; sleep 1
+r=$(x11_paste xp5)
+[ "$r" = "paste failed" ] && ok "with an empty clipboard an X11 paste fails cleanly" || bad "x11 paste of nothing: '$r'"
+fd state >/dev/null 2>&1 && ok "the desktop still answers" || bad "the desktop does not answer"
+grep -c 'panicked' "$FD_LOG" | grep -q '^0$' && ok "no panic in the log" || bad "a panic in the log"
+
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails FAILED"; exit 1; }

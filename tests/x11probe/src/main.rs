@@ -1,9 +1,15 @@
 //! `x11probe CLASS [dialog] [SECONDS]`: map a 300x200 window of class CLASS (title "x11 CLASS"), with `dialog` also a
 //! 160x100 window transient for it, then keep them for SECONDS (default 20) and exit. Prints `mapped NAME` per window.
+//! `copy=TEXT` owns the clipboard and serves TEXT as UTF8_STRING; `paste` asks for it and prints `pasted TEXT` (or
+//! `paste failed`); `primary` makes both use PRIMARY instead of CLIPBOARD. Prints `owned` once it owns the selection.
 
 use x11rb::{
     connection::Connection,
-    protocol::xproto::{AtomEnum, ConnectionExt, CreateWindowAux, PropMode, WindowClass},
+    protocol::{
+        Event,
+        xproto::{AtomEnum, ConnectionExt, CreateWindowAux, EventMask, PropMode, SelectionNotifyEvent, WindowClass, SELECTION_NOTIFY_EVENT},
+    },
+    CURRENT_TIME,
     wrapper::ConnectionExt as _,
 };
 
@@ -34,5 +40,46 @@ fn main() {
         std::thread::sleep(std::time::Duration::from_millis(500));
         window(&c, root, depth, &format!("{class}.dlg"), "x11 dialog", 160, 100, Some(main));
     }
-    std::thread::sleep(std::time::Duration::from_secs(secs));
+    let atom = |name: &str| c.intern_atom(false, name.as_bytes()).unwrap().reply().unwrap().atom;
+    let sel = atom(if args.iter().any(|a| a == "primary") { "PRIMARY" } else { "CLIPBOARD" });
+    let (utf8, targets, prop) = (atom("UTF8_STRING"), atom("TARGETS"), atom("X11PROBE_PASTE"));
+    let text = args.iter().find_map(|a| a.strip_prefix("copy=")).map(|t| t.to_string());
+    if text.is_some() {
+        c.set_selection_owner(main, sel, CURRENT_TIME).unwrap();
+        c.flush().unwrap();
+        println!("owned");
+    }
+    if args.iter().any(|a| a == "paste") {
+        c.convert_selection(main, sel, utf8, prop, CURRENT_TIME).unwrap();
+        c.flush().unwrap();
+    }
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while std::time::Instant::now() < end {
+        match c.poll_for_event().unwrap() {
+            Some(Event::SelectionRequest(r)) => {
+                let mut reply_prop = 0;
+                if let Some(t) = &text {
+                    if r.target == targets {
+                        c.change_property32(PropMode::REPLACE, r.requestor, r.property, AtomEnum::ATOM, &[targets, utf8]).unwrap();
+                        reply_prop = r.property;
+                    } else if r.target == utf8 {
+                        c.change_property8(PropMode::REPLACE, r.requestor, r.property, utf8, t.as_bytes()).unwrap();
+                        reply_prop = r.property;
+                    }
+                }
+                let ev = SelectionNotifyEvent { response_type: SELECTION_NOTIFY_EVENT, sequence: 0, time: r.time, requestor: r.requestor, selection: r.selection, target: r.target, property: reply_prop };
+                c.send_event(false, r.requestor, EventMask::NO_EVENT, ev).unwrap();
+                c.flush().unwrap();
+            }
+            Some(Event::SelectionNotify(n)) => {
+                if n.property == 0 {
+                    println!("paste failed");
+                } else {
+                    let r = c.get_property(true, main, prop, AtomEnum::ANY, 0, 1 << 16).unwrap().reply().unwrap();
+                    println!("pasted {}", String::from_utf8_lossy(&r.value));
+                }
+            }
+            _ => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    }
 }

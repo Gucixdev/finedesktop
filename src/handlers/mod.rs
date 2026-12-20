@@ -91,13 +91,19 @@ impl SelectionHandler for Desktop {
     type SelectionUserData = crate::components::clip::Held;
 
     fn new_selection(&mut self, ty: smithay::wayland::selection::SelectionTarget, source: Option<smithay::wayland::selection::SelectionSource>, _seat: Seat<Self>) {
+        // X11 programs learn of what a Wayland client copied (a selection that asks for secrecy is not shown to them)
+        let mimes = source.as_ref().map(|s| s.mime_types());
+        self.x11_selection(ty, mimes.filter(|m| !crate::components::clip::secret(m)));
         if ty == smithay::wayland::selection::SelectionTarget::Clipboard {
             self.clip_new(source);
         }
     }
 
     fn send_selection(&mut self, ty: smithay::wayland::selection::SelectionTarget, mime: String, fd: std::os::fd::OwnedFd, _seat: Seat<Self>, held: &Self::SelectionUserData) {
-        if ty == smithay::wayland::selection::SelectionTarget::Clipboard {
+        if held.is_empty() {
+            // a selection that an X11 program owns (it is set with nothing held): ask it
+            self.x11_read(ty, mime, fd);
+        } else if ty == smithay::wayland::selection::SelectionTarget::Clipboard {
             self.clip_send(&mime, fd, held);
         }
     }

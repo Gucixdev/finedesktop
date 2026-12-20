@@ -1310,6 +1310,10 @@ impl X11Wm {
                 .set_selection_owner(x11rb::NONE, selection.atom, selection.timestamp)?;
         }
 
+        // finedesktop: this runs from a Wayland request, so no X11 event follows to flush the connection; without this the new
+        // owner reaches the X server only at the next X11 event and an X program that pastes in between gets the old selection
+        self.conn.flush()?;
+
         Ok(())
     }
 

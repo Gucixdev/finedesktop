@@ -190,8 +190,9 @@ to do, not from reading their source for this list. "Checked" means looked for i
    close`, `app` is its WM_CLASS); a dialog (transient-for, modal, dialog/utility/splash type) floats at its own size over its
    parent; menus and tooltips (override-redirect) place themselves. `DISPLAY` is set for programs started from the desktop.
    Seen in the VM with a real X11 client (`tests/x11probe`): window on monitor 2, dialog 160x100 centred, closing, a screenshot
-   (blue window filling the tile, dialog on top). **Not done yet**: the clipboard between X11 and Wayland programs (needs
-   `SelectionHandler`), drag and drop, X11 window move/resize by the user (the layout places them), restarting a crashed
+   (blue window filling the tile, dialog on top). The clipboard and the primary selection
+   work both ways between X11 and Wayland programs (done 2026-12-20, `tests/vm-xclip`: 13 ok, with `x11probe` as the X11 side and
+   `wl-copy`/`wl-paste`; what a Wayland program copies stays pasteable in X11 after it closed). **Not done yet**: drag and drop, X11 window move/resize by the user (the layout places them), restarting a crashed
    Xwayland.
 7. **Screenshots and screen recording**: **half done**. `ext-image-copy-capture-v1` on outputs works (shm buffers, no cursor in the
    picture, `screencopy = off` hides it, read at start): `grim` captures one monitor or both, seen in the VM (pixel counts of a
@@ -268,8 +269,12 @@ to do, not from reading their source for this list. "Checked" means looked for i
     the clipboard itself; if any format is over a limit the program stays the owner, as before), a history of the last 20 texts
     (memory only, never written to disk) with `ctl clip [list|N|clear]`, a selection that offers `x-kde-passwordManagerHint`
     is never read or kept. `clip_history = 0` turns all of it off, `clip_persist = off` keeps only the history.
-    Not done: the primary selection (middle click); X11 programs (no X11 to Wayland bridge yet, see item 14); images in the
-    history (only text is listed); a history picker in the menu or a key; a dead program's *lazy* formats that it renders only
+    The primary selection (middle click) is passed between programs, and X11 programs share the clipboard (item 6, `tests/vm-xclip`),
+    but an X11 copy is not kept after its program closes and does not reach the history (smithay can read it only through the X11
+    side); X11 gets only `UTF8_STRING` for text (a Wayland program that asks plain `text/plain` of an X11 copy gets nothing). A patch
+    in `vendor/smithay` (`X11Wm::new_selection` flushes the X connection) is needed: without it an X program that pastes right after a
+    Wayland copy got the old selection about half of the time. Not done: images
+    in the history (only text is listed); a history picker in the menu or a key; a dead program's *lazy* formats that it renders only
     on request are asked for once at copy time, which a very slow program can miss (it then stays the owner).
 
 **P2 - speed, memory, power** (each one measured before and after, in the VM with `tests/vm-two-monitors` for wake-ups)
