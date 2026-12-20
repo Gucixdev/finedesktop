@@ -19,29 +19,14 @@ use smithay::{
 use crate::Desktop;
 
 impl Desktop {
-    /// Start moving (`edges` None) or resizing an X11 window with the pointer. Only while a button is held: a request without
-    /// one (or a late one) is ignored. A tiled window becomes floating first, or the layout would put it back.
+    /// An X11 program asks to be moved or resized: believed only while a pointer button is down.
     fn x11_grab(&mut self, window: &X11Surface, edges: Option<crate::grabs::resize_grab::ResizeEdge>) {
-        use smithay::{input::pointer::{Focus, GrabStartData}, utils::SERIAL_COUNTER};
-        let Some(pointer) = self.seat.get_pointer() else { return };
         let Some(button) = self.buttons_down.first().copied() else { return };
-        let Some(win) = self.space.elements().find(|w| w.x11_surface() == Some(window)).cloned() else { return };
         if window.is_override_redirect() {
             return;
         }
-        let id = Desktop::win_info(&win).0;
-        if self.floating.insert(id) {
-            self.retile();
-        }
-        let Some(loc) = self.space.element_location(&win) else { return };
-        let size = win.geometry().size;
-        let grab = crate::grabs::MoveSurfaceGrab {
-            start_data: GrabStartData { focus: None, button, location: pointer.current_location() },
-            window: win,
-            initial_window_location: loc,
-            resize: edges.map(|e| (e, Rectangle::new(loc, size))),
-        };
-        pointer.set_grab(self, grab, SERIAL_COUNTER.next_serial(), Focus::Clear);
+        let Some(win) = self.space.elements().find(|w| w.x11_surface() == Some(window)).cloned() else { return };
+        self.begin_drag(win, button, edges);
     }
 }
 

@@ -74,6 +74,35 @@ abs $(px 600 300); sleep 0.3; abs $(px 800 400); sleep 0.5
 n=$(find_win xm.idle); set -- $n
 near "$2" "$x" 2 && near "$3" "$y" 2 && ok "the window does not follow the pointer when no button is down" || bad "idle window moved: $x,$y -> $2,$3"
 
+echo "== Super + left button moves a Wayland window, Super + right button resizes it (the user, no program asks)"
+probe=$FD_REPO/target/debug/wlprobe
+key() { ev "{\"type\":\"key\",\"data\":{\"down\":$1,\"key\":{\"type\":\"qcode\",\"data\":\"meta_l\"}}}"; }
+rbtn() { ev "{\"type\":\"btn\",\"data\":{\"down\":$1,\"button\":\"right\"}}"; }
+fd open app=xm.sd "$probe plain 60 xm.sd > $out/sd" >/dev/null
+r=$(wait_win xm.sd); set -- $r; x=$2; y=$3; w=$4; h=$5
+[ -n "$r" ] && ok "the Wayland window is up at $x,$y ${w}x${h}" || bad "no window"
+cx=$((x + w/2)); cy=$((y + h/2))
+abs $(px $cx $cy); sleep 0.7
+key true; sleep 0.4; btn true; sleep 0.5
+abs $(px $((cx + 90)) $((cy + 50))); sleep 0.4
+abs $(px $((cx + 150)) $((cy + 80))); sleep 0.6
+btn false; sleep 0.4; key false; sleep 0.6
+n=$(find_win xm.sd); set -- $n
+if near "$2" $((x + 150)) 4 && near "$3" $((y + 80)) 4; then ok "Super + left moved it by 150,80 (now $2,$3)"; else bad "moved from $x,$y to $2,$3, wanted $((x+150)),$((y+80))"; fi
+nx=$2; ny=$3; nw=$4; nh=$5
+# the right button, pointer in the bottom right half: the bottom right corner follows
+px0=$((nx + nw*3/4)); py0=$((ny + nh*3/4))
+abs $(px $px0 $py0); sleep 0.7
+key true; sleep 0.4; rbtn true; sleep 0.5
+abs $(px $((px0 + 40)) $((py0 + 30))); sleep 0.4
+abs $(px $((px0 + 70)) $((py0 + 50))); sleep 0.8
+rbtn false; sleep 0.4; key false; sleep 0.8
+# the probe draws its own 300x200 and ignores sizes, so what is checked is the size the desktop asked of it
+last=$(grep -E 'toplevel [0-9]+ configure [0-9]+x[0-9]+' $out/sd | tail -1 | sed -E 's/.*configure ([0-9]+)x([0-9]+).*/\1 \2/'); set -- $last
+if near "${1:-0}" $((nw + 70)) 6 && near "${2:-0}" $((nh + 50)) 6; then ok "Super + right asked for ${1}x${2} (${nw}x${nh} + 70,50)"; else bad "the last configure was '${last}', wanted $((nw+70))x$((nh+50))"; grep configure $out/sd | tail -6; fi
+abs $(px 100 100); sleep 0.3
+n=$(find_win xm.sd); sleep 0.3; n2=$(find_win xm.sd); [ "$n" = "$n2" ] && ok "released: the window stays" || bad "the grab did not end"
+
 echo "== log"; grep -E 'WARN|ERROR' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
 grep panicked "$FD_LOG" | grep -qv 'tests/x11probe' && bad "the desktop panicked"
 [ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }

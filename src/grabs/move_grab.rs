@@ -56,6 +56,7 @@ impl PointerGrab<Desktop> for MoveSurfaceGrab {
             } else if edges.contains(crate::grabs::resize_grab::ResizeEdge::BOTTOM) {
                 r.size.h = (start.size.h + dy).max(MIN_H);
             }
+            data.sizes.insert(Desktop::win_info(&self.window).0, (r.size.w, r.size.h));
             if let Some(x) = self.window.x11_surface() {
                 let _ = x.configure(r);
             }

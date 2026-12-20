@@ -182,6 +182,21 @@ impl Desktop {
                     self.buttons_down.push(button);
                 }
 
+                // Super + left button moves the window under the pointer, Super + right button resizes it by the corner it is nearest to
+                if ButtonState::Pressed == button_state
+                    && self.sess_lock.is_none()
+                    && self.login.is_none()
+                    && !pointer.is_grabbed()
+                    && matches!(button, 0x110 | 0x111)
+                    && {
+                        let m = keyboard.modifier_state();
+                        m.logo && !m.shift && !m.ctrl && !m.alt
+                    }
+                    && self.super_drag(button)
+                {
+                    return;
+                }
+
                 if ButtonState::Pressed == button_state && self.sess_lock.is_some() {
                     // the locker has the keyboard on the monitor that was clicked
                     self.refocus_lock_keyboard();
@@ -387,5 +402,29 @@ mod tests {
         assert_eq!(k(0x6e, true), "key down");
         assert_eq!(k(0x70, true), "key up");
         assert_eq!(k(0xffe1, false), "noop"); // shift alone types nothing
+    }
+}
+
+impl Desktop {
+    /// Super + drag: the window under the pointer is focused and dragged. False when no window is there (the click goes on as usual).
+    fn super_drag(&mut self, button: u32) -> bool {
+        use crate::grabs::resize_grab::ResizeEdge as E;
+        let Some(pointer) = self.seat.get_pointer() else { return false };
+        let at = pointer.current_location();
+        let Some((win, _)) = self.space.element_under(at).map(|(w, p)| (w.clone(), p)) else { return false };
+        if win.x11_surface().is_some_and(|x| x.is_override_redirect()) {
+            return false;
+        }
+        if let Some(loc) = crate::components::window::surface_of(&win).and_then(|s| self.find_window(&s)) {
+            self.focus_loc(loc);
+        }
+        let Some(rect) = self.space.element_location(&win).map(|l| smithay::utils::Rectangle::new(l, win.geometry().size)) else { return false };
+        let edges = (button == 0x111).then(|| {
+            let h = if at.x < (rect.loc.x + rect.size.w / 2) as f64 { E::LEFT } else { E::RIGHT };
+            let v = if at.y < (rect.loc.y + rect.size.h / 2) as f64 { E::TOP } else { E::BOTTOM };
+            h | v
+        });
+        self.begin_drag(win, button, edges);
+        true
     }
 }

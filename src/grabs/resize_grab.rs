@@ -126,6 +126,8 @@ impl PointerGrab<Desktop> for ResizeSurfaceGrab {
             new_window_height.max(min_height).min(max_height),
         ));
 
+        // a floating window keeps the size the user drew, through the next retile
+        data.sizes.insert(Desktop::win_info(&self.window).0, (self.last_window_size.w, self.last_window_size.h));
         let xdg = self.window.toplevel().unwrap();
         xdg.with_pending_state(|state| {
             state.states.set(xdg_toplevel::State::Resizing);

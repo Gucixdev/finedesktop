@@ -90,6 +90,7 @@ impl XdgShellHandler for Desktop {
             else {
                 return;
             };
+            self.float_now(&window);
             let Some(initial_window_location) = self.space.element_location(&window) else { return };
 
             let grab = MoveSurfaceGrab {
@@ -126,6 +127,7 @@ impl XdgShellHandler for Desktop {
             else {
                 return;
             };
+            self.float_now(&window);
             let Some(initial_window_location) = self.space.element_location(&window) else { return };
             let initial_window_size = window.geometry().size;
 

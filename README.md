@@ -64,6 +64,7 @@ Layouts parked for later live in `src/unused/screen_mode/`.
 | Mod+J / Mod+K | focus next / previous |
 | Mod+Shift+Return | move focused to master |
 | Mod+Space / Mod+Shift+Space | next / previous layout |
+| Mod + left / right mouse button, drag | move the window under the pointer / resize it by the corner nearest to the pointer (a tiled window turns floating and keeps its size; `Mod` here is always Super) |
 | Mod+T F M D G S Y R | tile float monocle list grid stack tab spiral |
 | Mod+H / Mod+L | master width - / + |
 | Mod+I / Mod+Shift+I | more / fewer masters |
@@ -195,7 +196,7 @@ to do, not from reading their source for this list. "Checked" means looked for i
    `wl-copy`/`wl-paste`; what a Wayland program copies stays pasteable in X11 after it closed). A crashed X server is restarted (done 2026-12-20, `tests/vm-xrestart`, 11 ok: `kill -9` on Xwayland; its windows leave the layout, a
    new server is ready after half a second, programs started later get a window; after 4 starts in a minute the desktop stops
    trying, so a server that dies at once does not loop). Programs that were using the old server lose their windows, as with
-   any X server crash. A program that draws its own title bar can ask to be moved or resized (`_NET_WM_MOVERESIZE`); the desktop follows the pointer while the button is down and the window turns floating (`tests/vm-xmove`). **Not done yet**: drag and drop, moving a window by the user with Super+drag.
+   any X server crash. A program that draws its own title bar can ask to be moved or resized (`_NET_WM_MOVERESIZE`); the desktop follows the pointer while the button is down and the window turns floating (`tests/vm-xmove`). **Not done yet**: drag and drop.
 7. **Screenshots and screen recording**: **mostly done**. `ext-image-copy-capture-v1` on outputs works (shm buffers, no cursor in the
    picture, `screencopy = off` hides it, read at start): `grim` captures one monitor or both, seen in the VM (pixel counts of a
    known window). `wlr-screencopy-unstable-v1` v3 is hand-written (`handlers/screencopy.rs`, smithay has no server side): whole
