@@ -1,0 +1,60 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-two-monitors OUTPUTS=2 ./devqemu headless   (BIN=path for another build)
+# Two virtual monitors, windows opened on each side with `ctl open mon=`, moved with `ctl win`, then the wake-ups of an
+# idle desktop. $FD is the desktop under test, $FD_PID its process. Exit 0 when every check held.
+fails=0
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+# the monitor index (0-based) that shows window ID, or - when it is nowhere
+where() { fd state json | python3 -c '
+import json,sys
+want=int(sys.argv[1]); d=json.load(sys.stdin)
+for m in d["monitors"]:
+    if any(w.get("id")==want for w in m["windows"]): print(m["index"]); break
+else: print("-")' "$1"; }
+newest() { fd state json | python3 -c '
+import json,sys
+ids=[w["id"] for m in json.load(sys.stdin)["monitors"] for w in m["windows"]]
+print(max(ids) if ids else 0)'; }
+wait_window() { for _ in $(seq 60); do n=$(newest); [ "$n" != "$1" ] && [ "$n" != 0 ] && { echo "$n"; return; }; sleep 0.1; done; echo 0; }
+
+n=$(fd state json | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["monitors"]))')
+[ "$n" = 2 ] && ok "two monitors" || bad "expected 2 monitors, got $n"
+
+echo "== ctl open mon=right / mon=left"
+r=$(fd open mon=right foot); echo "open right: $r"
+a=$(wait_window 0); w=$(where "$a"); [ "$w" = 1 ] && ok "mon=right opened window $a on monitor 2" || bad "mon=right: window $a is on monitor $w"
+r=$(fd open mon=left foot); echo "open left: $r"
+b=$(wait_window "$a"); w=$(where "$b"); [ "$w" = 0 ] && ok "mon=left opened window $b on monitor 1" || bad "mon=left: window $b is on monitor $w"
+
+echo "== ctl win move"
+fd win "$b" move mon=right >/dev/null; sleep 0.5; w=$(where "$b"); [ "$w" = 1 ] && ok "win $b move mon=right" || bad "win move right: monitor $w"
+fd win "$b" move mon=left >/dev/null; sleep 0.5; w=$(where "$b"); [ "$w" = 0 ] && ok "win $b move mon=left" || bad "win move left: monitor $w"
+
+echo "== idle wake-ups (two monitors, two terminals, 10 s)"
+sleep 3
+sw() { awk '/ctxt_switches/ {n+=$2} END {print n}' "/proc/$FD_PID/status"; }
+cpu() { awk '{print $14+$15}' "/proc/$FD_PID/stat"; }
+s0=$(sw); c0=$(cpu); sleep 10; s1=$(sw); c1=$(cpu)
+echo "idle: $(( (s1-s0) )) context switches in 10 s ($(( (s1-s0)/10 ))/s), cpu $(( (c1-c0)*10 )) ms in 10 s"
+echo "== screen still draws after idle: a new window must appear on monitor 2"
+c=$(fd open mon=2 foot >/dev/null; wait_window "$b"); w=$(where "$c"); [ "$w" = 1 ] && ok "window $c opened after 10 s idle" || bad "after idle: window $c on monitor $w"
+
+echo "== the menu panel springs in (the desktop draws it itself): frames while it moves, then none"
+draws() { grep -c fd_draw "$FD_LOG"; }
+dd0=$(draws); sleep 3; dd1=$(draws); echo "draws with no menu: $((dd1-dd0)) in 3 s"
+fd set launcher_process off >/dev/null; sleep 1
+d0=$(draws); fd menu launch >/dev/null; sleep 0.25; d1=$(draws); sleep 3; d2=$(draws); sleep 3; d3=$(draws)
+echo "draws: $((d1-d0)) in the first 0.25 s, $((d2-d1)) in the next 3 s, $((d3-d2)) in the 3 s after that"
+[ $((d1-d0)) -ge 3 ] && ok "the animation keeps drawing ($((d1-d0)) frames in the first 0.25 s; a stall would show 1-2)" || bad "the animation drew only $((d1-d0)) frames in 0.25 s"
+q=$((dd1-dd0)); [ $((d3-d2)) -le $((q+6)) ] && ok "a settled menu on a still screen draws no more than a screen without it ($((d3-d2)) vs $q in 3 s)" || bad "still drawing: $((d3-d2)) draws in 3 s, $q without the menu"
+
+echo "== screenshots of both heads (the host takes them: $FD_REPO/.devqemu/shot-*.png)"
+touch "$FD_REPO/.devqemu/shot-now"
+for _ in $(seq 100); do [ -e "$FD_REPO/.devqemu/shot-done" ] && break; sleep 0.1; done
+[ -e "$FD_REPO/.devqemu/shot-done" ] && ok "screenshots taken" || bad "the host took no screenshot"
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || echo "$fails check(s) FAILED"
+[ "$fails" = 0 ]

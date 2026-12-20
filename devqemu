@@ -9,11 +9,13 @@
 #   ./devqemu headless   no window, serial log in .devqemu/serial.log
 #   ./devqemu shot [f]   screenshot of the running VM to f (default .devqemu/shot.ppm)
 #   ./devqemu kill       stop the VM
+#   SCRIPT=tests/vm-two-monitors OUTPUTS=2 [BIN=path] ./devqemu headless   run a script as root in the guest against the desktop,
+#                        (BIN: another desktop binary than the debug build) print its output, power off (the exit of the script is the exit of devqemu)
 #   ./devqemu initrd     rebuild the initramfs (automatic when the kernel changes)
-# env: KVER (kernel), MEM (default 3G), RES (default 1280x720)
+# env: KVER (kernel), MEM (default 3G), RES (default 1280x720), OUTPUTS (virtio-gpu heads, default 1), SCRIPT (see above)
 set -euo pipefail
 repo=$(cd "$(dirname "$0")" && pwd); work=$repo/.devqemu; mkdir -p "$work"
-kver=${KVER:-$(uname -r)}; mem=${MEM:-3G}; res=${RES:-1280x720}
+kver=${KVER:-$(uname -r)}; mem=${MEM:-3G}; res=${RES:-1280x720}; outputs=${OUTPUTS:-1}; script=${SCRIPT:-}
 share=$(dirname "$repo"); rel=/mnt/$(basename "$repo")
 
 initrd() {
@@ -54,8 +56,8 @@ guest_init() {
 # PID 1 inside the VM. kernel cmdline: fd.mode=desktop|shell|diag
 export PATH=/usr/local/bin:/usr/bin:/usr/sbin
 exec >/dev/ttyS0 2>&1 </dev/ttyS0
-mode=desktop; repo=""
-for a in $(cat /proc/cmdline); do case $a in fd.mode=*) mode=${a#fd.mode=};; fd.repo=*) repo=${a#fd.repo=};; esac; done
+mode=desktop; repo=""; script=""; bin=""
+for a in $(cat /proc/cmdline); do case $a in fd.bin=*) bin=${a#fd.bin=};; fd.mode=*) mode=${a#fd.mode=};; fd.repo=*) repo=${a#fd.repo=};; fd.script=*) script=${a#fd.script=};; esac; done
 echo "[guest] kernel $(uname -r), mode=$mode"
 mount -t tmpfs -o mode=755 tmpfs /run; mount -t tmpfs tmpfs /tmp
 mkdir -p /dev/pts /dev/shm /run/user/0 /tmp/home /run/udev; chmod 700 /run/user/0
@@ -74,8 +76,16 @@ seatd -g video >/tmp/seatd.log 2>&1 &
 sleep 0.3
 export LIBSEAT_BACKEND=seatd LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=kms_swrast
 export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
-export RUST_LOG=${RUST_LOG:-info,smithay=warn}
+export RUST_LOG=${RUST_LOG:-info,smithay=warn${script:+,fd_draw=trace}} # a script run counts the draws
 [ -d "$repo/.devqemu/config" ] && export FD_CONFIG_DIR=$repo/.devqemu/config
+if [ -n "$script" ]; then
+  bin=${bin:-$repo/target/debug/finedesktop}
+  "$bin" >/tmp/fd.log 2>&1 & FD_PID=$!
+  for _ in $(seq 100); do ls /run/user/0/finedesktop-*.sock >/dev/null 2>&1 && break; sleep 0.1; done
+  export FD="$bin" FD_PID FD_LOG=/tmp/fd.log FD_REPO=$repo
+  bash "$repo/$script"; rc=$?
+  echo "[guest] script exited $rc"; echo "[guest] rc=$rc" >"$repo/.devqemu/rc"; poweroff -f
+fi
 case $mode in
   shell) exec setsid -c bash -i ;;
   *) "$repo/target/debug/finedesktop" -c foot; echo "[guest] finedesktop exited with $?"; sleep 1; poweroff -f ;;
@@ -105,12 +115,33 @@ case $cmd in
   headless) disp=none ;;
 esac
 : > "$work/serial.log"
+bus=""
+if [ "$cmd" = headless ] && [ "$outputs" -gt 1 ]; then
+  # virtio-gpu shows a second head to the guest only once a display asks for it (SetUIInfo): a private bus and busctl do that
+  rm -f "$work/bus.sock"; dbus-daemon --session --address="unix:path=$work/bus.sock" --nofork --nopidfile & bus=$!
+  trap 'kill $bus 2>/dev/null' EXIT
+  for _ in $(seq 50); do [ -S "$work/bus.sock" ] && break; sleep 0.1; done
+  disp="dbus,addr=unix:path=$work/bus.sock"
+  ( for _ in $(seq 100); do busctl --address="unix:path=$work/bus.sock" status org.qemu >/dev/null 2>&1 && break; sleep 0.1; done
+    for i in $(seq 1 $((outputs-1))); do
+      busctl --address="unix:path=$work/bus.sock" call org.qemu /org/qemu/Display1/Console_$i org.qemu.Display1.Console SetUIInfo qqiiuu 300 200 $((i*${res%x*})) 0 "${res%x*}" "${res#*x}" >/dev/null
+    done ) &
+fi
+if [ -n "$script" ]; then
+  # the guest asks for a screenshot of every head by touching shot-now in the shared folder
+  rm -f "$work"/shot-*; ( while [ ! -e "$work/shot-now" ]; do sleep 0.2; done
+    for i in $(seq 0 $((outputs-1))); do printf 'screendump %s -f png gpu %s\n' "$work/shot-$i.png" "$i" | socat - "UNIX-CONNECT:$work/mon.sock" >>"$work/shot.log" 2>&1; done
+    sleep 1; touch "$work/shot-done" ) &
+fi
 args=(-enable-kvm -cpu host -smp 4 -m "$mem"
   -kernel "/usr/lib/modules/$kver/vmlinuz" -initrd "$work/initrd.img"
-  -append "console=ttyS0 loglevel=3 fd.mode=$fdmode fd.repo=$rel"
+  -append "console=ttyS0 loglevel=3 fd.mode=$fdmode fd.repo=$rel${script:+ fd.script=$script}${BIN:+ fd.bin=$BIN}"
   -fsdev local,id=root,path=/,security_model=none,readonly=on -device virtio-9p-pci,fsdev=root,mount_tag=root
   -fsdev local,id=fd,path="$share",security_model=none -device virtio-9p-pci,fsdev=fd,mount_tag=fd
-  -device "virtio-vga,xres=${res%x*},yres=${res#*x},edid=off" -device virtio-keyboard-pci -device virtio-tablet-pci
+  -device "virtio-vga,id=gpu,xres=${res%x*},yres=${res#*x},edid=off,max_outputs=$outputs" -device virtio-keyboard-pci -device virtio-tablet-pci
   -display "$disp" -serial "$serial" -monitor "unix:$work/mon.sock,server,nowait" -name finedesktop-dev)
 if [ "$cmd" = diag ]; then timeout 60 qemu-system-x86_64 "${args[@]}" || true; cat "$work/serial.log"
+elif [ -n "$script" ]; then
+  rm -f "$work/rc"; timeout 120 qemu-system-x86_64 "${args[@]}" || true; cat "$work/serial.log"
+  [ "$(cat "$work/rc" 2>/dev/null)" = "[guest] rc=0" ]
 else exec qemu-system-x86_64 "${args[@]}"; fi

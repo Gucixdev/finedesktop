@@ -75,6 +75,8 @@ Not done yet: DRM/libinput backend (real session), drawing the tab/stack bar, ta
 layer-shell (bar, menu), per-output layouts, config file, hooks.
 Key actions are wired but only the layout math is covered by tests (`cargo test`).
 
+A real DRM session with two screens, away from your own desktop: `./devqemu` runs the desktop in a QEMU window (this machine's kernel, no image to keep), and `SCRIPT=tests/vm-two-monitors OUTPUTS=2 ./devqemu headless` runs a script in the guest against two virtual monitors with no window: `ctl open mon=right|left`, `ctl win ID move`, the wake-ups of an idle desktop, the menu animation, and a PNG of each screen in `.devqemu/shot-N.png`. `BIN=path` tests another build (the installed one, the `.old` one). It needs `qemu`, `socat`, `busctl` and `dbus-daemon`, and `/dev/kvm`.
+
 ## Using it
 
 ```
