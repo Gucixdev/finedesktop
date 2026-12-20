@@ -1,0 +1,3 @@
+# the bar and the desktop icons are programs of their own; the desktop starts them again when they die
+bar_process = on
+desktop_icons = on

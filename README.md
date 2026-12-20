@@ -319,8 +319,12 @@ to do, not from reading their source for this list. "Checked" means looked for i
     `tests/vm-idle` fails on any): the cause was `arm()` replacing a draw timer that was already due, once a second for each
     screen. A timer that is due as soon as the new one is wanted is now kept.
 29. **Lean proofs**: rebuild after the idle change (no `lake` on this machine), keep the oracle and audit in step with the code.
-30. **A crash that does not take the session down**: restart the bar and panels when they die (they are separate processes), keep
-    window layout across a compositor restart. *(idea from COSMIC, KDE)*
+30. **A crash that does not take the session down** (the program part checked 2026-12-20, `tests/vm-crash`: 11 ok): the bar and the
+    desktop icons are separate processes and the desktop starts them again within a few seconds (killed with SIGKILL in the VM:
+    new pid, same desktop pid); a bar that dies three times within 10 s each is given up on, the built-in bar is drawn, a
+    notification says so, and `ctl bar restart` brings the program back. Not done: the other panel programs (launcher) are not
+    in the test; a crash of the compositor itself still ends the session (the apps come back with `restore = on`, their layout
+    is the saved workspace and name only, not the geometry). *(idea from COSMIC, KDE)*
 31. **Accessibility basics**: large cursor and text, high-contrast theme, key-only use of every panel.
 32. **eBPF**: no job here. A frame's time goes to the GPU driver and the wait for vblank; revisit only if a measurement shows
     time lost where a kernel trace can see it.

@@ -1,0 +1,47 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: CONFIG=tests/vm-crash.d SCRIPT=tests/vm-crash OUTPUTS=1 ./devqemu headless
+# The bar and the desktop icons are separate processes. Killing one must not take the desktop down: it is started again within
+# a few seconds; one that dies at once, three times, is given up on (the built-in bar is drawn instead) and `ctl bar restart`
+# brings it back. The desktop itself must be the same process all along.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+# the pid of our child that runs `<exe> MODE`
+child() { pgrep -P "$FD_PID" -f " $1\$" | head -1; }
+wait_child() { for _ in $(seq "${2:-60}"); do p=$(child "$1"); [ -n "$p" ] && { echo "$p"; return; }; sleep 0.25; done; }
+sleep 3
+
+echo "== the programs are there"
+bar=$(wait_child bar); [ -n "$bar" ] && ok "the bar program runs (pid $bar)" || bad "no bar program"
+desk=$(wait_child desktop); [ -n "$desk" ] && ok "the desktop-icons program runs (pid $desk)" || bad "no desktop-icons program"
+
+echo "== kill the bar once"
+kill -9 "$bar"
+nb=$(wait_child bar 40)
+[ -n "$nb" ] && [ "$nb" != "$bar" ] && ok "a new bar program came up (pid $nb, was $bar)" || bad "the bar did not come back: '$nb'"
+kill -0 "$FD_PID" 2>/dev/null && ok "the desktop (pid $FD_PID) is still the same process" || bad "the desktop died"
+
+echo "== kill the desktop icons once"
+kill -9 "$desk"
+nd=$(wait_child desktop 40)
+[ -n "$nd" ] && [ "$nd" != "$desk" ] && ok "a new desktop-icons program came up (pid $nd, was $desk)" || bad "the icons did not come back: '$nd'"
+
+echo "== a bar that keeps dying is given up on"
+for i in 1 2 3 4; do
+    p=$(wait_child bar 12); [ -n "$p" ] && kill -9 "$p"; sleep 1.2
+done
+sleep 3
+p=$(child bar); [ -z "$p" ] && ok "after four quick deaths no bar program is started again" || bad "still restarting the bar (pid $p)"
+fd notify list 2>&1 | grep -qi 'keeps dying' && ok "the user was told (a notification: the built-in bar is drawn)" || bad "no notification: $(fd notify list 2>&1 | head -3)"
+fd state bar 2>&1 | head -1 | grep -q . && ok "ctl still answers, the desktop is up" || bad "ctl state bar is silent"
+
+echo "== ctl bar restart brings it back"
+fd bar restart | grep -q '^ok' && ok "ctl bar restart is accepted" || bad "bar restart: $(fd bar restart)"
+nb=$(wait_child bar 40); [ -n "$nb" ] && ok "the bar program runs again (pid $nb)" || bad "no bar after ctl bar restart"
+kill -0 "$FD_PID" 2>/dev/null && ok "and the desktop is still the same process" || bad "the desktop died"
+
+echo "== log"; grep -E 'ERROR|panick' "$FD_LOG" | head -5
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
+[ "$fails" = 0 ]
