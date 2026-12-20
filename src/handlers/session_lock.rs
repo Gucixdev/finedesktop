@@ -92,8 +92,9 @@ impl SessionLockHandler for Desktop {
 
     fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {
         let Some(output) = Output::from_resource(&output) else { return };
-        let Some(mode) = output.current_mode() else { return };
-        surface.with_pending_state(|s| s.size = Some((mode.size.w as u32, mode.size.h as u32).into()));
+        // the logical size: a client that knows the output's scale draws it in device pixels
+        let Some(size) = self.space.output_geometry(&output).map(|g| g.size) else { return };
+        surface.with_pending_state(|s| s.size = Some((size.w as u32, size.h as u32).into()));
         surface.send_configure();
         if let Some(l) = self.sess_lock.as_mut() {
             l.surfaces.push((output, surface));

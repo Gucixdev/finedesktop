@@ -145,6 +145,8 @@ pub struct Desktop {
     pub text_input_state: smithay::wayland::text_input::TextInputManagerState,
     pub input_method_state: smithay::wayland::input_method::InputMethodManagerState,
     pub virtual_keyboard_state: smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState,
+    /// wp-fractional-scale-v1: each window is told the scale of the screen it is on
+    pub fractional_scale_state: smithay::wayland::fractional_scale::FractionalScaleManagerState,
     pub sess_lock: Option<crate::handlers::session_lock::SessLock>,
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
     pub copy_frames: Vec<(smithay::output::Output, smithay::wayland::image_copy_capture::Frame)>,
@@ -239,6 +241,7 @@ impl Desktop {
         let text_input_state = smithay::wayland::text_input::TextInputManagerState::new::<Self>(&dh);
         let input_method_state = smithay::wayland::input_method::InputMethodManagerState::new::<Self, _>(&dh, move |_| im);
         let virtual_keyboard_state = smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState::new::<Self, _>(&dh, move |_| im);
+        let fractional_scale_state = smithay::wayland::fractional_scale::FractionalScaleManagerState::new::<Self>(&dh);
         let session_lock_state = smithay::wayland::session_lock::SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
         let output_capture_source =
@@ -333,6 +336,7 @@ impl Desktop {
             text_input_state,
             input_method_state,
             virtual_keyboard_state,
+            fractional_scale_state,
             sess_lock: None,
             copy_sessions: Vec::new(),
             copy_frames: Vec::new(),
@@ -418,6 +422,21 @@ impl Desktop {
         });
         win.or_else(|| self.layer_surface_under(pos, [Layer::Bottom, Layer::Background]))
     }
+}
+
+/// The preferred scale of a surface and of its sub-surfaces.
+pub fn set_surface_scale(surface: &WlSurface, scale: f64) {
+    use smithay::wayland::compositor::{TraversalAction, send_surface_state, with_surface_tree_downward};
+    with_surface_tree_downward(
+        surface,
+        (),
+        |_, _, _| TraversalAction::DoChildren(()),
+        |s, states, _| {
+            send_surface_state(s, states, scale.ceil() as i32, smithay::utils::Transform::Normal);
+            smithay::wayland::fractional_scale::with_fractional_scale(states, |f| f.set_preferred_scale(scale));
+        },
+        |_, _, _| true,
+    );
 }
 
 /// Data associated with a wayland client that connects to Desktop.
@@ -588,6 +607,23 @@ impl Desktop {
         }
     }
 
+    /// Tell every window the scale of the screen it is on (the integer one for wl_surface, the exact one for
+    /// wp_fractional_scale); both only go out when they change.
+    fn sync_scales(&mut self) {
+        let mut todo = Vec::new();
+        for m in &self.mons {
+            let s = m.output.current_scale().fractional_scale();
+            for w in m.ws.iter().flat_map(|ws| ws.clients.iter()) {
+                if let Some(surf) = crate::components::window::surface_of(w) {
+                    todo.push((surf, s));
+                }
+            }
+        }
+        for (surf, s) in todo {
+            set_surface_scale(&surf, s);
+        }
+    }
+
     /// Emit close / focus / title events by comparing against what we last announced.
     fn diff_events(&mut self) {
         use crate::components::hooks::Event;
@@ -638,6 +674,7 @@ impl Desktop {
             self.known.insert(id, (app, title));
         }
         self.apply_rules();
+        self.sync_scales();
         let now = self.focused().map(|(_, w)| Desktop::win_info(w));
         let id = now.as_ref().map(|n| n.0);
         if id != self.last_focus {

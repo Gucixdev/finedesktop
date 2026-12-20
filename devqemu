@@ -56,8 +56,8 @@ guest_init() {
 # PID 1 inside the VM. kernel cmdline: fd.mode=desktop|shell|diag
 export PATH=/usr/local/bin:/usr/bin:/usr/sbin
 exec >/dev/ttyS0 2>&1 </dev/ttyS0
-mode=desktop; repo=""; script=""; bin=""
-for a in $(cat /proc/cmdline); do case $a in fd.bin=*) bin=${a#fd.bin=};; fd.mode=*) mode=${a#fd.mode=};; fd.repo=*) repo=${a#fd.repo=};; fd.script=*) script=${a#fd.script=};; esac; done
+mode=desktop; repo=""; script=""; bin=""; cfg=""
+for a in $(cat /proc/cmdline); do case $a in fd.bin=*) bin=${a#fd.bin=};; fd.mode=*) mode=${a#fd.mode=};; fd.repo=*) repo=${a#fd.repo=};; fd.script=*) script=${a#fd.script=};; fd.config=*) cfg=${a#fd.config=};; esac; done
 echo "[guest] kernel $(uname -r), mode=$mode"
 mount -t tmpfs -o mode=755 tmpfs /run; mount -t tmpfs tmpfs /tmp
 mkdir -p /dev/pts /dev/shm /run/user/0 /tmp/home /run/udev; chmod 700 /run/user/0
@@ -78,6 +78,8 @@ export LIBSEAT_BACKEND=seatd LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE
 export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 export RUST_LOG=${RUST_LOG:-info,smithay=warn${script:+,fd_draw=trace}} # a script run counts the draws
 [ -d "$repo/.devqemu/config" ] && export FD_CONFIG_DIR=$repo/.devqemu/config
+# CONFIG=DIR (relative to the repo): a config directory for this run, e.g. an output with a scale
+[ -n "$cfg" ] && export FD_CONFIG_DIR=$repo/$cfg
 if [ -n "$script" ]; then
   bin=${bin:-$repo/target/debug/finedesktop}
   "$bin" >/tmp/fd.log 2>&1 & FD_PID=$!
@@ -157,7 +159,7 @@ if [ -n "$script" ]; then
 fi
 args=(-enable-kvm -cpu host -smp 4 -m "$mem"
   -kernel "/usr/lib/modules/$kver/vmlinuz" -initrd "$work/initrd.img"
-  -append "console=ttyS0 loglevel=3 fd.mode=$fdmode fd.repo=$rel${script:+ fd.script=$script}${BIN:+ fd.bin=$BIN}"
+  -append "console=ttyS0 loglevel=3 fd.mode=$fdmode fd.repo=$rel${script:+ fd.script=$script}${BIN:+ fd.bin=$BIN}${CONFIG:+ fd.config=$CONFIG}"
   -fsdev local,id=root,path=/,security_model=none,readonly=on -device virtio-9p-pci,fsdev=root,mount_tag=root
   -fsdev local,id=fd,path="$share",security_model=none -device virtio-9p-pci,fsdev=fd,mount_tag=fd
   -device "virtio-vga,id=gpu,xres=${res%x*},yres=${res#*x},edid=off,max_outputs=$outputs" -device virtio-keyboard-pci -device virtio-tablet-pci,id=tablet0,display=gpu,head=0 -device virtio-mouse-pci,id=mouse0,display=gpu,head=0

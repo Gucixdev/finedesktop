@@ -162,6 +162,14 @@ impl smithay::wayland::foreign_toplevel_list::ForeignToplevelListHandler for Des
     }
 }
 
+impl smithay::wayland::fractional_scale::FractionalScaleHandler for Desktop {
+    /// A new surface starts with the scale of the screen that has the focus; `sync_scales` follows it from there.
+    fn new_fractional_scale(&mut self, surface: smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
+        let s = self.mons.get(self.focus_mon).map_or(1.0, |m| m.output.current_scale().fractional_scale());
+        crate::state::set_surface_scale(&surface, s);
+    }
+}
+
 impl smithay::wayland::text_input::TextInputActivation for Desktop {}
 
 impl smithay::wayland::input_method::InputMethodHandler for Desktop {

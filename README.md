@@ -113,7 +113,7 @@ Ustawienia (`ctl menu open settings`, ids `general`, `themes`, `fonts`, `bar`, `
 - Motyw > Utworz motyw: 12 colours, Enter on one opens a picker (hue / saturation / value sliders, or type `#rrggbb` and Enter). The change shows live; type a name and Enter on "Zapisz jako" writes `<config dir>/themes/NAME` and uses it; Esc throws the draft away.
 - Motyw > Importuj motyw z pliku: type a path (or pick a found `*.theme` in ~, ~/Downloads, the config dir). The file must parse as a theme, it is copied into `themes/` and used.
 - Pasek: position, clock and date format, the stats item, tab height, refresh. Klawiatura i mysz: layout, options, key repeat, pointer speed, natural scroll, tap to click, focus follows mouse. Ogolne has the animation speed and bounce sliders.
-- Ekrany: per screen the mode list, position next to another screen, off/on, adaptive sync (VRR). It is saved as `output = NAME mode=WxH@HZ pos=X,Y vrr=on off` and applied when the compositor starts (`finedesktop ctl session restart`); no scale or rotation yet. Not run on a real DRM session, only the nested window.
+- Ekrany: per screen the mode list, position next to another screen, off/on, adaptive sync (VRR). It is saved as `output = NAME mode=WxH@HZ pos=X,Y vrr=on off` (and by hand `scale=N`) and applied when the compositor starts (`finedesktop ctl session restart`); `scale=1.5` is read from the config file but not offered in the menu; no rotation yet. Not run on a real DRM session, only the nested window.
 - Skroty (`ctl menu open keys`): every bind, filtered by typing. Typing `mod+x, spawn foot` offers "Dodaj skrot" (checked, then written as a `bind =` line); Enter on a bind removes its line and, when the default config has it, writes an `unbind =`. Autostart (`ctl menu open autostart`): the files of the autostart folder, on while executable (Space flips the bit), the `exec =` lines, and "run again". Bluetooth (`ctl menu open bluetooth`) opens Blueman's own windows (manager, adapters, services, assistant), one entry per `blueman-*` found in PATH; they are ordinary windows, not embedded in the menu. Ogolne also has tearing, the number of workspaces (more at once, fewer after a restart) and the low battery threshold.
 - Dzwiek (`ctl menu open audio`): speakers and microphone sliders with a mute each, through `wpctl`. The same two sliders sit on top of the launcher (Super+W): Left/Right changes the volume, Enter mutes; the cursor still starts on Aplikacje. The mic key (XF86AudioMicMute) now mutes the microphone, not the speakers.
 - Dark / light: `ctl theme toggle` (also `dark`, `light`; Super+Shift+D, and Motyw > Przelacz jasny / ciemny) switches to the partner of the current theme (`official-dark` <-> `official-light`, otherwise the official pair) and remembers it in the config.
@@ -209,8 +209,13 @@ to do, not from reading their source for this list. "Checked" means looked for i
     test input method into a text field and types a key through a virtual keyboard. Not done: `input-method` popups are tracked
     but their placement next to the cursor is not checked with a real IME (fcitx5/ibus are not tested), and any program on the
     socket may inject keys (no per-client gate until `security-context`, see item 14).
-11. **Fractional scale and HiDPI per screen** (`wp_fractional_scale`, integer-scale fallback): a 4K screen next to a 1080p one
-    is blurry or tiny today. *(idea from GNOME, KDE, COSMIC)*
+11. **Fractional scale and HiDPI per screen** (done 2026-12-20, tested in the VM): `output = NAME scale=1.5` (0.5 to 4). The
+    screen's room is its pixels divided by the scale, windows learn it through `wp_fractional_scale` and `preferred_buffer_scale`
+    (sent again when a window moves to a screen with another scale), the bar and panels are enlarged, the pointer and
+    lock surfaces follow, and screenshots (`grim`) stay in full pixels. The VM test puts the second screen at scale 2. Not done:
+    the bar and panels are enlarged, not redrawn sharp (raise `font_scale` for crisp text); a client cursor image is scaled by
+    the screen but not told its scale; `scale=` is not in the Ekrany menu yet; no real 4K screen or real HiDPI client
+    (GTK or Qt at 1.5) was tried. *(idea from GNOME, KDE, COSMIC)*
 12. **Hotplug**: plugging a screen in or out while running; windows of a removed screen must go to another one. Only started
     on two screens in the VM so far.
 13. **Gamma / night light** (`wlr-gamma-control`) and a colour temperature timer. *(idea from GNOME, KDE)*

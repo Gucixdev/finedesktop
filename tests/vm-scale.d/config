@@ -1,0 +1,2 @@
+# the second monitor at scale 2: a logical 640x360, drawn on 1280x720 pixels
+output = Virtual-2 scale=2

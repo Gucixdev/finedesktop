@@ -12,6 +12,7 @@
 //!   textinput a toplevel that enables text-input-v3 once it has the keyboard; prints "commit TEXT" for a committed string
 //!   ime       an input method (input-method-v2): when a text field activates it commits the string "zazolc"
 //!   vkbd      a toplevel that, once it has the keyboard, types the key 30 (a) through a virtual keyboard
+//!   scale     binds wp-fractional-scale for its toplevel; prints "preferred scale N" (N = 120 times the scale)
 //!   locker    locks the session (ext-session-lock) with a dark red surface on every monitor, unlocks after SECONDS
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
 
@@ -32,6 +33,7 @@ use wayland_protocols::{
     xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base},
     wp::keyboard_shortcuts_inhibit::zv1::client::{zwp_keyboard_shortcuts_inhibit_manager_v1, zwp_keyboard_shortcuts_inhibitor_v1},
     ext::foreign_toplevel_list::v1::client::{ext_foreign_toplevel_handle_v1, ext_foreign_toplevel_list_v1},
+    wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1},
     wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3},
     ext::idle_notify::v1::client::{ext_idle_notification_v1, ext_idle_notifier_v1},
     ext::session_lock::v1::client::{ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1},
@@ -71,6 +73,7 @@ struct App {
     inhibit_mgr: Option<zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1>,
     idle_mgr: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
     asked: bool,
+    frac_mgr: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
     text_mgr: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
     ime_mgr: Option<zwp_input_method_manager_v2::ZwpInputMethodManagerV2>,
     vk_mgr: Option<zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1>,
@@ -332,6 +335,14 @@ impl Dispatch<zwp_input_method_v2::ZwpInputMethodV2, ()> for App {
         }
     }
 }
+impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for App {
+    fn event(_: &mut Self, _: &wp_fractional_scale_v1::WpFractionalScaleV1, e: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = e {
+            say(&format!("preferred scale {scale}"));
+        }
+    }
+}
+delegate_noop!(App: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 delegate_noop!(App: zwp_text_input_manager_v3::ZwpTextInputManagerV3);
 delegate_noop!(App: zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
 delegate_noop!(App: zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
@@ -387,6 +398,7 @@ fn main() {
         inhibit_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         idle_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         asked: false,
+        frac_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         text_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         ime_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         vk_mgr: globals.bind(&qh, 1..=1, ()).ok(),
@@ -565,6 +577,16 @@ fn step(app: &mut App, qh: &QueueHandle<App>, top: &xdg_toplevel::XdgToplevel) {
                 say("vkbd typed");
             } else {
                 say("error: no virtual keyboard global");
+            }
+        }
+        "scale" if !app.asked && app.top_surface.is_some() => {
+            app.asked = true;
+            match (&app.frac_mgr, &app.top_surface) {
+                (Some(m), Some(s)) => {
+                    let f = m.get_fractional_scale(s, qh, ());
+                    app.keep.push(Box::new(f));
+                }
+                _ => say("error: no wp_fractional_scale_manager_v1"),
             }
         }
         "idle" if !app.asked && app.seat.is_some() => {

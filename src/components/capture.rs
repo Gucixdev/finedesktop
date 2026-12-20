@@ -232,7 +232,7 @@ fn grab(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) -> Re
     // a locked session shows nothing of the desktop to anyone who asks for a picture of it
     let ov = if state.sess_lock.is_some() { Vec::new() } else { super::bar::overlay(state, renderer, output) };
     // a fresh tracker: the shot is a full redraw and must not disturb the real one's damage state
-    let mut tracker = OutputDamageTracker::new(mode.size, 1.0, Transform::Normal);
+    let mut tracker = OutputDamageTracker::new(mode.size, output.current_scale().fractional_scale(), Transform::Normal);
     let mut fb = renderer.bind(&mut tex).map_err(|e| format!("bind: {e}"))?;
     if state.login.is_some() || state.sess_lock.is_some() {
         // a screenshot of a locked screen holds the panel and nothing else

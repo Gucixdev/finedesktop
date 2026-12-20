@@ -186,9 +186,10 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
         }
         output.set_preferred(wl_mode);
         let at = want.as_ref().and_then(|o| o.pos).unwrap_or((x, 0));
-        output.change_current_state(Some(wl_mode), None, None, Some(at.into()));
+        let scale = want.as_ref().and_then(|o| o.scale).unwrap_or(1.0);
+        output.change_current_state(Some(wl_mode), None, Some(smithay::output::Scale::Fractional(scale)), Some(at.into()));
         if want.as_ref().and_then(|o| o.pos).is_none() {
-            x += wl_mode.size.w;
+            x += (wl_mode.size.w as f64 / scale).ceil() as i32;
         }
 
         let surface = drm.create_surface(crtc, *mode, &[info.handle()])?;
@@ -205,7 +206,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
             drm.cursor_size(),
             Some(gbm.clone()),
         )?;
-        tracing::info!("output {name} {}x{}@{}", wl_mode.size.w, wl_mode.size.h, wl_mode.refresh / 1000);
+        tracing::info!("output {name} {}x{}@{} scale {scale}", wl_mode.size.w, wl_mode.size.h, wl_mode.refresh / 1000);
         used.push(crtc);
         state.add_output(output.clone());
         if let Some(v) = want.as_ref().and_then(|o| o.vrr) {
@@ -394,8 +395,10 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     let login = state.login.is_some();
     let locked = login || state.sess_lock.is_some();
     let mut elements: Vec<Elem> = Vec::new();
+    // logical pixels of this output times `scale` are its device pixels
+    let scale = output.current_scale().fractional_scale();
     if !login && geo.to_f64().contains(pointer) {
-        let at = (pointer - geo.loc.to_f64()).to_physical(1.0);
+        let at = (pointer - geo.loc.to_f64()).to_physical(scale);
         match &state.cursor_status {
             // a client that hides the cursor (a game, a video, a lock)
             CursorImageStatus::Hidden => {}
@@ -404,9 +407,9 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
                 let hot = with_states(surface, |s| {
                     s.data_map.get::<Mutex<CursorImageAttributes>>().map(|a| a.lock().unwrap().hotspot).unwrap_or_default()
                 });
-                let at = at - hot.to_f64().to_physical(1.0);
+                let at = at - hot.to_f64().to_physical(scale);
                 elements.extend(
-                    render_elements_from_surface_tree::<_, Elem>(&mut d.renderer, surface, at.to_i32_round(), 1.0, 1.0, Kind::Cursor),
+                    render_elements_from_surface_tree::<_, Elem>(&mut d.renderer, surface, at.to_i32_round(), scale, 1.0, Kind::Cursor),
                 );
             }
             // hidden while typing (`hide_cursor_typing`), back with the next movement
@@ -433,7 +436,7 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     }
     if let Some(l) = &state.sess_lock {
         for s in l.surfaces_of(&output) {
-            elements.extend(render_elements_from_surface_tree::<_, Elem>(&mut d.renderer, s, (0, 0), 1.0, 1.0, Kind::Unspecified));
+            elements.extend(render_elements_from_surface_tree::<_, Elem>(&mut d.renderer, s, (0, 0), scale, 1.0, Kind::Unspecified));
         }
     } else {
         let ov = super::bar::overlay(state, &mut d.renderer, &output);

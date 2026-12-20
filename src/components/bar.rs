@@ -13,6 +13,7 @@ use smithay::{
                 Id, Kind,
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 solid::SolidColorRenderElement,
+                utils::RescaleRenderElement,
             },
             gles::GlesRenderer,
             utils::CommitCounter,
@@ -39,6 +40,9 @@ smithay::backend::renderer::element::render_elements! {
     pub Ov<=GlesRenderer>;
     Mem = MemoryRenderBufferRenderElement<GlesRenderer>,
     Solid = SolidColorRenderElement,
+    // the same two, enlarged for a screen with `scale` above 1 (everything of the bar is laid out in logical pixels)
+    MemS = RescaleRenderElement<MemoryRenderBufferRenderElement<GlesRenderer>>,
+    SolidS = RescaleRenderElement<SolidColorRenderElement>,
 }
 
 /// A picture after an item's text: a history graph (last samples, 0-100) or a fill bar (0-100).
@@ -409,6 +413,24 @@ fn bt_short(alias: &str) -> String {
 }
 
 pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) -> Vec<Ov> {
+    let scale = output.current_scale().fractional_scale();
+    let raw = overlay_logical(state, renderer, output);
+    if (scale - 1.0).abs() < 1e-6 {
+        return raw;
+    }
+    // drawn in logical pixels from the corner of the output: enlarge about that corner
+    let s = smithay::utils::Scale::from(scale);
+    let o = smithay::utils::Point::<i32, smithay::utils::Physical>::from((0, 0));
+    raw.into_iter()
+        .map(|e| match e {
+            Ov::Mem(e) => Ov::MemS(RescaleRenderElement::from_element(e, o, s)),
+            Ov::Solid(e) => Ov::SolidS(RescaleRenderElement::from_element(e, o, s)),
+            other => other,
+        })
+        .collect()
+}
+
+fn overlay_logical(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) -> Vec<Ov> {
     // the login panel replaces everything; a backend then leaves the windows and layers out too
     if state.login.is_some() {
         return super::qlogin::overlay(state, renderer, output);

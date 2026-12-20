@@ -1,0 +1,65 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: CONFIG=tests/vm-scale.d SCRIPT=tests/vm-scale OUTPUTS=2 ./devqemu headless
+# The second monitor at scale 2 (config `output = Virtual-2 scale=2`): its room is a logical 640x360 drawn on 1280x720
+# pixels, a window there is told the scale, and the picture of that monitor is still full size and full of the window.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+x11=$FD_REPO/target/debug/x11probe
+out=/tmp/probe; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+mon_geo() { fd state json | python3 -c '
+import json,sys
+m=json.load(sys.stdin)["monitors"][int(sys.argv[1])]; print(*m["geometry"])' "$1"; }
+find_win() { fd state json | python3 -c '
+import json,sys
+want=sys.argv[1]
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]==want and w["geometry"] and w["geometry"][2]>0 and w["geometry"][3]>0:
+            print(m["index"], w["id"], *w["geometry"]); sys.exit()' "$1"; }
+wait_win() { for _ in $(seq 80); do r=$(find_win "$1"); [ -n "$r" ] && { echo "$r"; return; }; sleep 0.1; done; }
+wait_line() { for _ in $(seq 80); do grep -q "$2" "$out/$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+
+echo "== room of a scaled monitor"
+[ "$(mon_geo 0)" = "0 0 1280 720" ] && ok "monitor 1 is 1280x720 at 0,0 (scale 1)" || bad "monitor 1: $(mon_geo 0)"
+[ "$(mon_geo 1)" = "1280 0 640 360" ] && ok "monitor 2 is a logical 640x360 right of it (scale 2)" || bad "monitor 2: $(mon_geo 1)"
+
+echo "== a window on the scaled monitor"
+fd open mon=right "$probe scale 8 probe.scale > $out/scale" >/dev/null
+p=$(wait_win probe.scale); set -- $p
+[ "$1" = 1 ] && [ "$5" -le 640 ] && [ "$6" -le 360 ] && ok "the window lies in the logical room (${5}x${6})" || bad "the window on monitor 2: '$p'"
+wait_line scale '^preferred scale 240' && ok "wp_fractional_scale tells it 2.0 (240/120)" || bad "no preferred scale 240: $(cat $out/scale | tail -3)"
+fd win "$2" close >/dev/null; sleep 1
+fd open mon=left "$probe scale 6 probe.scale1 > $out/scale1" >/dev/null
+wait_win probe.scale1 >/dev/null
+wait_line scale1 '^preferred scale 120' && ok "a window on monitor 1 is told 1.0 (120/120)" || bad "no preferred scale 120 on monitor 1"
+sleep 6
+
+echo "== the picture of the scaled monitor (an X11 window fills its tile in 0x336699)"
+fd open mon=right "$x11 x11probe 14 > $out/x11b" >/dev/null
+p=$(wait_win x11probe); sleep 2
+ppm_blue() { python3 - "$1" <<'PY'
+import sys
+d=open(sys.argv[1],"rb").read()
+magic,w,h,mx,rest=d.split(None,4); w,h=int(w),int(h)
+px=rest[-w*h*3:]; n=0
+for i in range(0,len(px),3):
+    if px[i]==0x33 and px[i+1]==0x66 and px[i+2]==0x99: n+=1
+print(w, h, n*100//(w*h))
+PY
+}
+WAYLAND_DISPLAY=$sock grim -t ppm -o Virtual-2 $out/cap2.ppm 2>$out/grim.err; r=$(ppm_blue $out/cap2.ppm)
+set -- $r; [ "$1" = 1280 ] && [ "$2" = 720 ] && ok "grim gets the full 1280x720 pixels of the scaled monitor" || bad "grim size: $r $(cat $out/grim.err)"
+[ "${3:-0}" -ge 70 ] 2>/dev/null && ok "the window fills ${3}% of the monitor's pixels (bar and borders take the rest)" || bad "window share of the picture: ${3:-?}%"
+rm -f "$FD_REPO/.devqemu/shot-done"; touch "$FD_REPO/.devqemu/shot-now"; for _ in $(seq 100); do [ -e "$FD_REPO/.devqemu/shot-done" ] && break; sleep 0.2; done
+r=$(ppm_blue "$FD_REPO/.devqemu/shot-1.ppm"); set -- $r
+[ "${3:-0}" -ge 70 ] 2>/dev/null && ok "the screen of the VM shows the same (${3}% blue)" || bad "the VM screen of head 2: $r"
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
+[ "$fails" = 0 ]
