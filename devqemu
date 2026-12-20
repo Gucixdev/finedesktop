@@ -76,7 +76,7 @@ seatd -g video >/tmp/seatd.log 2>&1 &
 sleep 0.3
 export LIBSEAT_BACKEND=seatd LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=kms_swrast
 export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
-export RUST_LOG=${RUST_LOG:-info,smithay=warn${script:+,fd_draw=trace}} # a script run counts the draws
+export RUST_LOG=${RUST_LOG:-info,smithay=warn${script:+,fd_draw=trace,fd_flip=trace}} # a script run counts the draws
 [ -d "$repo/.devqemu/config" ] && export FD_CONFIG_DIR=$repo/.devqemu/config
 # CONFIG=DIR (relative to the repo): a config directory for this run, e.g. an output with a scale
 [ -n "$cfg" ] && export FD_CONFIG_DIR=$repo/$cfg

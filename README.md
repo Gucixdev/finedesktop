@@ -274,10 +274,19 @@ to do, not from reading their source for this list. "Checked" means looked for i
 
 **P2 - speed, memory, power** (each one measured before and after, in the VM with `tests/vm-two-monitors` for wake-ups)
 18. **Idle** (done 2026-12-20 for the render loop: about 15 context switches a second on two screens instead of about 130).
-    What is left: about 11 draws a second at idle come from the bar's 1 Hz redraw and from every fence or vblank wake-up
-    drawing again even when nothing changed; skip the draw when no damage; find the 7 `getdents64` calls a second.
-19. **Damage tracking for the bar and panels**: redraw only what changed, not the whole bar each second.
+    Measured again 2026-12-20 with `tests/vm-idle` (two screens, no client, 10 s): 90 draws, 40 flips, 155 context switches, 210 ms
+    of CPU (2%, software GL). The numbers are what the design gives: the clock has seconds, so the picture changes once a second;
+    each change is two flips on a screen (two swapchain buffers, the second one carries the damage of the first) and one more
+    draw after the last vblank finds nothing and queues nothing. The test fails above 120 draws, 60 flips or 300 switches.
+    What is left: the draw after each vblank could be skipped with a "dirty" flag (saves a few empty draws a second, risks a
+    missed update); the 7 `getdents64` calls a second are not found yet.
+19. **Damage tracking for the bar and panels** (already so, checked 2026-12-20): the bar, the tab bar, the panels and the toasts are
+    pixel buffers cached under a hash of what they show (`Desktop::cached`), so text is rasterised only when the content changes,
+    and the renderer's damage tracking sends only the changed rectangle to the screen. Not done: a changed clock still re-uploads
+    the whole bar texture (one buffer per bar, not one per widget).
 20. **Explicit sync** (`linux-drm-syncobj`): NVIDIA 555 or newer; what makes a GPU client's frame arrive without flicker.
+    NOT DONE and not testable here: the VM has no GPU with syncobj, and a flicker only shows on that driver. Do it on the
+    real machine (`smithay::wayland::drm_syncobj` is in the vendored tree).
 21. **Presentation timing** (`wp_presentation` done 2026-12-20, tested in the VM with `tests/vm-present`): a client that asks is told
     when its frame reached the screen (the kernel's flip time on `CLOCK_MONOTONIC`, the refresh time of the mode, the
     sequence number, flags vsync, hw clock, hw completion). Only on the DRM backend; the nested test desktop does not offer
@@ -285,7 +294,10 @@ to do, not from reading their source for this list. "Checked" means looked for i
     reported (no direct scanout yet, item 22); a window that is on two screens is reported for both; layer surfaces and the
     lock screen are not reported; a frame that `queue_frame` refuses leaves its feedback unanswered.
 22. **Direct scanout and an overlay plane for fullscreen clients**; game mode (tearing, no animation, switched by window or rule).
+    NOT DONE and not testable here: virtio-gpu has no planes worth testing, and the gain (no copy for a fullscreen game) is
+    measured only with a real GPU. `DrmCompositor` already tries direct scanout by itself when a client sends dmabufs.
 23. **Triple buffering when a frame is late** (only then, so latency stays low). *(idea from GNOME Mutter)*
+    NOT DONE: needs a late frame to measure, and the VM's software GL is late all the time, so a number from it would mean nothing.
 24. **Memory** (measured 2026-12-20 in the VM, `tests/vm-memory`, 2 screens of 1280x720, debug build): 84 MB RSS (64 MB PSS) with
     no window, 108 MB with 10 small windows (about 2.4 MB a window, each a 300x200 buffer and its texture), and 14 rounds of
     opening and closing 10 windows end 19 MB higher than the first round, flat from round 9 on (the allocator keeping what it freed,
@@ -294,7 +306,8 @@ to do, not from reading their source for this list. "Checked" means looked for i
 25. **Start-up time**: the log now says `first frame queued N ms after start` (0.8 to 1.5 s in the VM, debug build, software GL; the test
     allows 5 s). Not done: from login (the session, the login panel, the bar program), fonts and panels loaded lazily, a release build.
 26. **A software renderer for machines without a GPU** (`renderer_pixman`, off now): lighter than llvmpipe, a second render
-    path to keep working.
+    path to keep working. NOT DONE: the desktop already runs on llvmpipe in the VM (every test here), a second renderer doubles
+    the code that draws; revisit when a machine without a usable GL turns up.
 
 **P3 - polish and safety**
 27. **Variant B of the open API**: `area=X,Y,W,H`.

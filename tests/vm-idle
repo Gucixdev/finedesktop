@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-idle OUTPUTS=2 ./devqemu headless
+# A desktop with no client at all, 10 s: draws, flips (a frame that really went to the screen) and context switches.
+# The clock has seconds, so one change a second is expected; each change is two flips a screen (two swapchain buffers,
+# the second one carries the damage of the first), so 2 screens give about 4 flips a second. The limits are about 2x what was measured.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+sw() { awk '/ctxt_switches/ {n+=$2} END {print n}' "/proc/$FD_PID/status"; }
+cpu() { awk '{print $14+$15}' "/proc/$FD_PID/stat"; }
+d() { grep -c fd_draw "$FD_LOG"; }
+f() { grep -c fd_flip "$FD_LOG"; }
+sleep 4
+s0=$(sw); d0=$(d); f0=$(f); c0=$(cpu)
+sleep 10
+s1=$(sw); d1=$(d); f1=$(f); c1=$(cpu)
+nd=$((d1-d0)); nf=$((f1-f0)); ns=$((s1-s0)); nc=$(( (c1-c0)*10 ))
+echo "note: idle 10 s: $nd draws, $nf flips, $ns context switches, cpu $nc ms"
+[ "$nd" -le 120 ] && ok "draws in 10 s: $nd (limit 120)" || bad "draws: $nd"
+[ "$nf" -le 60 ] && ok "flips in 10 s: $nf (limit 60)" || bad "flips: $nf"
+[ "$ns" -le 300 ] && ok "context switches in 10 s: $ns (limit 300)" || bad "context switches: $ns"
+[ "$nf" -ge 5 ] && ok "the clock does reach the screen ($nf flips)" || bad "no flips at all: a frozen screen?"
+[ "$fails" = 0 ] && echo "ALL OK" || echo "$fails check(s) FAILED"
+[ "$fails" = 0 ]

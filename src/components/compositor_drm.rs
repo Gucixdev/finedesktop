@@ -606,6 +606,7 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     match head.compositor.render_frame(&mut d.renderer, &elements, clear, FrameFlags::DEFAULT) {
         Ok(r) => {
             if !r.is_empty {
+                tracing::trace!(target: "fd_flip", "{}", head.output.name());
                 // the clients whose surfaces are on this screen and got a new frame are told when it is shown
                 let mut fb = OutputPresentationFeedback::new(&output);
                 for w in state.space.elements().filter(|w| state.space.outputs_for_element(w).contains(&output)) {
