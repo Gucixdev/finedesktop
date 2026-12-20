@@ -13,6 +13,7 @@
 //!   ime       an input method (input-method-v2): when a text field activates it commits the string "zazolc"
 //!   vkbd      a toplevel that, once it has the keyboard, types the key 30 (a) through a virtual keyboard
 //!   scale     binds wp-fractional-scale for its toplevel; prints "preferred scale N" (N = 120 times the scale)
+//!   present   asks wp-presentation for the feedback of its first frame; prints "presented clk=1 t=NS now=NS refresh=NS seq=N flags=0xN" (t and now: CLOCK_MONOTONIC in ns) or "discarded"
 //!   locker    locks the session (ext-session-lock) with a dark red surface on every monitor, unlocks after SECONDS
 //!   gamma     asks every screen for a gamma control (wlr-gamma-control) and sets a red-only ramp; prints "gamma NAME size N" or "gamma failed"
 //!   foreign-export  a toplevel that exports itself (xdg-foreign v2) and prints "foreign handle H"
@@ -40,6 +41,7 @@ use wayland_protocols::{
     wp::keyboard_shortcuts_inhibit::zv1::client::{zwp_keyboard_shortcuts_inhibit_manager_v1, zwp_keyboard_shortcuts_inhibitor_v1},
     ext::foreign_toplevel_list::v1::client::{ext_foreign_toplevel_handle_v1, ext_foreign_toplevel_list_v1},
     wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1},
+    wp::presentation_time::client::{wp_presentation, wp_presentation_feedback},
     wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3},
     ext::idle_notify::v1::client::{ext_idle_notification_v1, ext_idle_notifier_v1},
     ext::session_lock::v1::client::{ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1},
@@ -80,6 +82,7 @@ struct App {
     idle_mgr: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
     asked: bool,
     frac_mgr: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
+    pres: Option<wp_presentation::WpPresentation>,
     text_mgr: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
     ime_mgr: Option<zwp_input_method_manager_v2::ZwpInputMethodManagerV2>,
     vk_mgr: Option<zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1>,
@@ -172,6 +175,16 @@ impl Dispatch<xdg_surface::XdgSurface, u32> for App {
             _ => app.keep.iter().find_map(|k| k.downcast_ref::<(u32, wl_surface::WlSurface)>().filter(|(i, _)| i == id).map(|(_, s)| s.clone())),
         };
         if let Some(s) = surf {
+            // the feedback belongs to the commit that follows it: this one, which carries the buffer
+            if app.mode == "present" && *id == TOP {
+                match &app.pres {
+                    Some(p) => {
+                        let fb = p.feedback(&s, qh, ());
+                        app.keep.push(Box::new(fb));
+                    }
+                    None => say("error: no wp_presentation"),
+                }
+            }
             let b = buffer(app, qh, w, h, col);
             s.attach(Some(&b), 0, 0);
             s.commit();
@@ -361,6 +374,30 @@ impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for App {
         }
     }
 }
+impl Dispatch<wp_presentation::WpPresentation, ()> for App {
+    fn event(_: &mut Self, _: &wp_presentation::WpPresentation, e: wp_presentation::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wp_presentation::Event::ClockId { clk_id } = e {
+            say(&format!("presentation clock {clk_id}"));
+        }
+    }
+}
+impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for App {
+    fn event(_: &mut Self, _: &wp_presentation_feedback::WpPresentationFeedback, e: wp_presentation_feedback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, seq_hi, seq_lo, flags } => {
+                let t = ((tv_sec_hi as u64) << 32 | tv_sec_lo as u64) * 1_000_000_000 + tv_nsec as u64;
+                let seq = (seq_hi as u64) << 32 | seq_lo as u64;
+                let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+                // SAFETY: clock_gettime fills the timespec we pass.
+                unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+                let now = ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64;
+                say(&format!("presented clk=1 t={t} now={now} refresh={refresh} seq={seq} flags={:#x}", u32::from(flags)));
+            }
+            wp_presentation_feedback::Event::Discarded => say("discarded"),
+            _ => {}
+        }
+    }
+}
 delegate_noop!(App: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 delegate_noop!(App: zwp_text_input_manager_v3::ZwpTextInputManagerV3);
 delegate_noop!(App: zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
@@ -508,6 +545,7 @@ fn main() {
         idle_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         asked: false,
         frac_mgr: globals.bind(&qh, 1..=1, ()).ok(),
+        pres: globals.bind(&qh, 1..=1, ()).ok(),
         text_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         ime_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         vk_mgr: globals.bind(&qh, 1..=1, ()).ok(),

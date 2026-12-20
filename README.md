@@ -278,7 +278,12 @@ to do, not from reading their source for this list. "Checked" means looked for i
     drawing again even when nothing changed; skip the draw when no damage; find the 7 `getdents64` calls a second.
 19. **Damage tracking for the bar and panels**: redraw only what changed, not the whole bar each second.
 20. **Explicit sync** (`linux-drm-syncobj`): NVIDIA 555 or newer; what makes a GPU client's frame arrive without flicker.
-21. **Presentation timing** (`wp_presentation`, `fifo`, `commit_timing`): clients can keep an even pace.
+21. **Presentation timing** (`wp_presentation` done 2026-12-20, tested in the VM with `tests/vm-present`): a client that asks is told
+    when its frame reached the screen (the kernel's flip time on `CLOCK_MONOTONIC`, the refresh time of the mode, the
+    sequence number, flags vsync, hw clock, hw completion). Only on the DRM backend; the nested test desktop does not offer
+    it. Not done: `fifo` and `commit_timing` (they need a barrier that the vblank releases); `zero copy` is never
+    reported (no direct scanout yet, item 22); a window that is on two screens is reported for both; layer surfaces and the
+    lock screen are not reported; a frame that `queue_frame` refuses leaves its feedback unanswered.
 22. **Direct scanout and an overlay plane for fullscreen clients**; game mode (tearing, no animation, switched by window or rule).
 23. **Triple buffering when a frame is late** (only then, so latency stays low). *(idea from GNOME Mutter)*
 24. **Memory**: count the bytes of a running desktop with 2 screens and 10 windows (RSS, per-surface buffers), release buffers

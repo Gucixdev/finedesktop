@@ -171,6 +171,7 @@ pub struct Desktop {
     /// the keyboard layout each window last had (`kb_per_window`)
     pub kb_layouts: std::collections::HashMap<u32, usize>,
     pub clip: crate::components::clip::Clip,
+    pub presentation_state: Option<smithay::wayland::presentation::PresentationState>,
     /// the window focused now and the one before it (`focus last`)
     pub last_win: Option<Window>,
     pub prev_win: Option<Window>,
@@ -367,6 +368,7 @@ impl Desktop {
             last_focus: None,
             kb_layouts: Default::default(),
             clip: Default::default(),
+            presentation_state: None,
             last_win: None,
             prev_win: None,
             welcome: Default::default(),

@@ -43,11 +43,15 @@ use smithay::{
 };
 
 use crate::{components::outputs, Desktop};
+use smithay::desktop::utils::OutputPresentationFeedback;
+use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind as Pres;
+use smithay::wayland::presentation::Refresh;
 
 type Compositor = DrmCompositor<
     GbmAllocator<DrmDeviceFd>,
     GbmFramebufferExporter<DrmDeviceFd>,
-    (),
+    // what the clients that drew this frame asked to be told when it is on the screen (`wp_presentation`)
+    Option<OutputPresentationFeedback>,
     DrmDeviceFd,
 >;
 
@@ -176,11 +180,13 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
     })?;
 
     // vblank: the frame went out, draw the next one
-    let token = event_loop.handle().insert_source(drm_notifier, |event, _, state| match event {
+    let token = event_loop.handle().insert_source(drm_notifier, |event, meta, state| match event {
         DrmEvent::VBlank(crtc) => {
             if let Some(d) = state.drm.as_mut()
                 && let Some(h) = d.heads.get_mut(&crtc) {
-                    let _ = h.compositor.frame_submitted();
+                    if let Ok(Some(Some(fb))) = h.compositor.frame_submitted() {
+                        presented(fb, *meta);
+                    }
                     h.queued = false;
                 }
             render_paced(state, crtc);
@@ -244,6 +250,10 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
     }
     let crtcs: Vec<_> = d.heads.keys().copied().collect();
     state.drm = Some(d);
+    // `wp_presentation` only here: the nested desktop has no page flips to report, and a client that waits for one would wait for ever
+    if state.presentation_state.is_none() {
+        state.presentation_state = Some(smithay::wayland::presentation::PresentationState::new::<Desktop>(&state.display_handle, libc::CLOCK_MONOTONIC as u32));
+    }
     for c in crtcs {
         render(state, c);
     }
@@ -596,7 +606,12 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     match head.compositor.render_frame(&mut d.renderer, &elements, clear, FrameFlags::DEFAULT) {
         Ok(r) => {
             if !r.is_empty {
-                match head.compositor.queue_frame(()) {
+                // the clients whose surfaces are on this screen and got a new frame are told when it is shown
+                let mut fb = OutputPresentationFeedback::new(&output);
+                for w in state.space.elements().filter(|w| state.space.outputs_for_element(w).contains(&output)) {
+                    w.take_presentation_feedback(&mut fb, |_, _| Some(output.clone()), |_, _| Pres::Vsync);
+                }
+                match head.compositor.queue_frame(Some(fb)) {
                     Ok(()) => head.queued = true,
                     Err(e) => {
                         tracing::warn!("queue_frame: {e}");
@@ -626,6 +641,28 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     let retry = failed || state.animating;
     if let Some(h) = d.heads.get_mut(&crtc).filter(|h| retry && !h.queued) {
         arm(&state.loop_handle, h, crtc, idle_poll(state.config.max_fps));
+    }
+}
+
+/// The frame is on the screen: tell every `wp_presentation_feedback` that asked, with the time of the flip.
+fn presented(mut fb: OutputPresentationFeedback, meta: Option<smithay::backend::drm::DrmEventMetadata>) {
+    use smithay::backend::drm::{DrmEventMetadata, DrmEventTime};
+    let refresh = fb
+        .output()
+        .and_then(|o| o.current_mode())
+        .filter(|m| m.refresh > 0)
+        .map(|m| Refresh::fixed(Duration::from_nanos(1_000_000_000_000 / m.refresh as u64)))
+        .unwrap_or(Refresh::Unknown);
+    match meta {
+        // the kernel stamped the flip itself, on the clock we told the clients about
+        Some(DrmEventMetadata { time: DrmEventTime::Monotonic(t), sequence }) => {
+            fb.presented::<_, smithay::utils::Monotonic>(t, refresh, sequence as u64, Pres::Vsync | Pres::HwClock | Pres::HwCompletion);
+        }
+        // no stamp, or one on another clock: the time we saw the event, which is a little late
+        m => {
+            let now = smithay::utils::Clock::<smithay::utils::Monotonic>::new().now();
+            fb.presented::<_, smithay::utils::Monotonic>(now, refresh, m.map_or(0, |m| m.sequence as u64), Pres::Vsync);
+        }
     }
 }
 

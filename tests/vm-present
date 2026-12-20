@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-present OUTPUTS=1 ./devqemu headless
+# wp_presentation: a client that asks for the feedback of a frame is told when it was shown, on the monotonic clock, with the refresh time.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+probe=$FD_REPO/target/debug/wlprobe
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+out=/tmp/present.out
+
+"$probe" globals 2>&1 | grep -q 'wp_presentation ' && ok "the desktop offers wp_presentation" || bad "no wp_presentation global"
+"$probe" present 4 probe.pres > $out 2>&1
+grep -q 'presentation clock 1$' $out && ok "its clock is CLOCK_MONOTONIC (1)" || bad "clock: $(grep clock $out)"
+line=$(grep '^presented ' $out | head -1)
+[ -n "$line" ] && ok "the first frame was reported presented: $line" || { bad "no presented line: $(cat $out | head -5)"; }
+get() { sed -n "s/.* $1=\([0-9a-fx]*\).*/\1/p" <<< "$line"; }
+t=$(get t); now=$(get now); refresh=$(get refresh); flags=$(get flags)
+[ -n "$t" ] && [ -n "$now" ] && [ "$now" -ge "$t" ] && [ $((now - t)) -lt 2000000000 ] && ok "the time is on the monotonic clock and under 2 s old ($(( (now - t) / 1000000 )) ms)" || bad "time: t=$t now=$now"
+[ -n "$refresh" ] && [ "$refresh" -gt 5000000 ] && [ "$refresh" -lt 100000000 ] && ok "the refresh time is $((refresh / 1000)) us (between 10 and 200 Hz)" || bad "refresh=$refresh"
+[ -n "$flags" ] && [ $((flags & 1)) = 1 ] && ok "flags say vsync ($flags)" || bad "flags=$flags"
+grep -q '^discarded' $out && echo "note: some feedback was discarded (a frame replaced before it was shown): $(grep -c '^discarded' $out)"
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]
