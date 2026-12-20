@@ -9,6 +9,9 @@
 //!   inhibit   a toplevel that asks to inhibit the compositor's keyboard shortcuts once it has the keyboard
 //!   idle      asks ext-idle-notify for a notification after 2 s without input, prints idled / resumed
 //!   toplevels binds ext-foreign-toplevel-list and prints what it hears: "list toplevel TITLE (APP)" and "list closed"
+//!   textinput a toplevel that enables text-input-v3 once it has the keyboard; prints "commit TEXT" for a committed string
+//!   ime       an input method (input-method-v2): when a text field activates it commits the string "zazolc"
+//!   vkbd      a toplevel that, once it has the keyboard, types the key 30 (a) through a virtual keyboard
 //!   locker    locks the session (ext-session-lock) with a dark red surface on every monitor, unlocks after SECONDS
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
 
@@ -29,10 +32,15 @@ use wayland_protocols::{
     xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base},
     wp::keyboard_shortcuts_inhibit::zv1::client::{zwp_keyboard_shortcuts_inhibit_manager_v1, zwp_keyboard_shortcuts_inhibitor_v1},
     ext::foreign_toplevel_list::v1::client::{ext_foreign_toplevel_handle_v1, ext_foreign_toplevel_list_v1},
+    wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3},
     ext::idle_notify::v1::client::{ext_idle_notification_v1, ext_idle_notifier_v1},
     ext::session_lock::v1::client::{ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1},
 };
 use wayland_client::protocol::wl_output;
+use wayland_protocols_misc::{
+    zwp_input_method_v2::client::{zwp_input_method_manager_v2, zwp_input_method_v2},
+    zwp_virtual_keyboard_v1::client::{zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1},
+};
 
 // ids that tell the surfaces apart in the events
 const TOP: u32 = 0;
@@ -63,6 +71,14 @@ struct App {
     inhibit_mgr: Option<zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1>,
     idle_mgr: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
     asked: bool,
+    text_mgr: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
+    ime_mgr: Option<zwp_input_method_manager_v2::ZwpInputMethodManagerV2>,
+    vk_mgr: Option<zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1>,
+    /// what the compositor's wl_keyboard told us: the keymap (format, fd, size), handed on to the virtual keyboard
+    keymap: Option<(u32, std::os::fd::OwnedFd, u32)>,
+    ime: Option<zwp_input_method_v2::ZwpInputMethodV2>,
+    ime_active: bool,
+    ime_serial: u32,
     list: Option<ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1>,
     /// locker mode: the lock, to unlock it at the end
     lock: Option<ext_session_lock_v1::ExtSessionLockV1>,
@@ -174,6 +190,9 @@ impl Dispatch<wl_seat::WlSeat, ()> for App {
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for App {
     fn event(app: &mut Self, _: &wl_keyboard::WlKeyboard, e: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match e {
+            wl_keyboard::Event::Keymap { format: WEnum::Value(f), fd, size } => {
+                app.keymap = Some((f as u32, fd, size));
+            }
             wl_keyboard::Event::Enter { serial, .. } => {
                 app.key_serial = Some(serial);
                 say("keyboard enter");
@@ -280,6 +299,43 @@ impl Dispatch<ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ()> fo
         }
     }
 }
+impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for App {
+    fn event(_: &mut Self, ti: &zwp_text_input_v3::ZwpTextInputV3, e: zwp_text_input_v3::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            zwp_text_input_v3::Event::Enter { .. } => say("text field entered"),
+            zwp_text_input_v3::Event::CommitString { text: Some(t) } => say(&format!("commit {t}")),
+            zwp_text_input_v3::Event::Done { .. } => {
+                let _ = ti;
+            }
+            _ => {}
+        }
+    }
+}
+impl Dispatch<zwp_input_method_v2::ZwpInputMethodV2, ()> for App {
+    fn event(app: &mut Self, im: &zwp_input_method_v2::ZwpInputMethodV2, e: zwp_input_method_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            zwp_input_method_v2::Event::Activate => {
+                app.ime_active = true;
+                say("ime activate");
+            }
+            zwp_input_method_v2::Event::Deactivate => app.ime_active = false,
+            zwp_input_method_v2::Event::Done => {
+                app.ime_serial += 1;
+                if app.ime_active {
+                    im.commit_string("zazolc".into());
+                    im.commit(app.ime_serial);
+                    say("ime committed");
+                }
+            }
+            zwp_input_method_v2::Event::Unavailable => say("ime unavailable"),
+            _ => {}
+        }
+    }
+}
+delegate_noop!(App: zwp_text_input_manager_v3::ZwpTextInputManagerV3);
+delegate_noop!(App: zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
+delegate_noop!(App: zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
+delegate_noop!(App: zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);
 delegate_noop!(App: zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1);
 delegate_noop!(App: ext_idle_notifier_v1::ExtIdleNotifierV1);
 delegate_noop!(App: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
@@ -331,6 +387,13 @@ fn main() {
         inhibit_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         idle_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         asked: false,
+        text_mgr: globals.bind(&qh, 1..=1, ()).ok(),
+        ime_mgr: globals.bind(&qh, 1..=1, ()).ok(),
+        vk_mgr: globals.bind(&qh, 1..=1, ()).ok(),
+        keymap: None,
+        ime: None,
+        ime_active: false,
+        ime_serial: 0,
         list: if mode == "toplevels" { globals.bind(&qh, 1..=1, ()).ok() } else { None },
         lock: None,
     };
@@ -467,6 +530,41 @@ fn step(app: &mut App, qh: &QueueHandle<App>, top: &xdg_toplevel::XdgToplevel) {
                     say("inhibit requested");
                 }
                 _ => say("error: no keyboard shortcuts inhibit global"),
+            }
+        }
+        "textinput" if !app.asked && app.key_serial.is_some() => {
+            app.asked = true;
+            if let (Some(m), Some(seat)) = (&app.text_mgr, &app.seat) {
+                let ti = m.get_text_input(seat, qh, ());
+                ti.enable();
+                ti.set_content_type(zwp_text_input_v3::ContentHint::None, zwp_text_input_v3::ContentPurpose::Normal);
+                ti.commit();
+                app.keep.push(Box::new(ti));
+                say("text input enabled");
+            } else {
+                say("error: no text input global");
+            }
+        }
+        "ime" if !app.asked && app.seat.is_some() => {
+            app.asked = true;
+            if let (Some(m), Some(seat)) = (&app.ime_mgr, &app.seat) {
+                app.ime = Some(m.get_input_method(seat, qh, ()));
+                say("ime bound");
+            } else {
+                say("error: no input method global");
+            }
+        }
+        "vkbd" if !app.asked && app.key_serial.is_some() && app.keymap.is_some() => {
+            app.asked = true;
+            if let (Some(m), Some(seat), Some((f, fd, size))) = (&app.vk_mgr, &app.seat, &app.keymap) {
+                let vk = m.create_virtual_keyboard(seat, qh, ());
+                vk.keymap(*f, fd.as_fd(), *size);
+                vk.key(1, 30, 1);
+                vk.key(2, 30, 0);
+                app.keep.push(Box::new(vk));
+                say("vkbd typed");
+            } else {
+                say("error: no virtual keyboard global");
             }
         }
         "idle" if !app.asked && app.seat.is_some() => {

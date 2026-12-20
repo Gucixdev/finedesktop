@@ -162,6 +162,36 @@ impl smithay::wayland::foreign_toplevel_list::ForeignToplevelListHandler for Des
     }
 }
 
+impl smithay::wayland::text_input::TextInputActivation for Desktop {}
+
+impl smithay::wayland::input_method::InputMethodHandler for Desktop {
+    fn new_popup(&mut self, surface: smithay::wayland::input_method::PopupSurface) {
+        let _ = self.popups.track_popup(smithay::desktop::PopupKind::from(surface));
+    }
+
+    fn dismiss_popup(&mut self, surface: smithay::wayland::input_method::PopupSurface) {
+        if let Some(parent) = surface.get_parent().map(|p| p.surface.clone()) {
+            let _ = smithay::desktop::PopupManager::dismiss_popup(&parent, &smithay::desktop::PopupKind::from(surface));
+        }
+    }
+
+    fn popup_repositioned(&mut self, _: smithay::wayland::input_method::PopupSurface) {}
+
+    fn parent_geometry(&self, parent: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> smithay::utils::Rectangle<i32, smithay::utils::Logical> {
+        self.space
+            .elements()
+            .find(|w| crate::components::window::surface_of(w).as_ref() == Some(parent))
+            .map(|w| w.geometry())
+            .unwrap_or_default()
+    }
+}
+
+impl smithay::wayland::virtual_keyboard::VirtualKeyboardHandler for Desktop {
+    fn process_virtual_keyboard_event(&mut self, event: smithay::backend::input::InputEvent<smithay::wayland::virtual_keyboard::VirtualKeyboardBackend>) {
+        self.process_input_event(event);
+    }
+}
+
 impl smithay::wayland::idle_notify::IdleNotifierHandler for Desktop {
     fn idle_notifier_state(&mut self) -> &mut smithay::wayland::idle_notify::IdleNotifierState<Self> {
         &mut self.idle_notifier_state

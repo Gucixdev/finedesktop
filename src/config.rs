@@ -215,6 +215,8 @@ pub struct Config {
     pub xwayland: bool,
     /// `screencopy = on|off`: let programs capture the screen (grim, OBS, screen sharing) through ext-image-copy-capture; read at start
     pub screencopy: bool,
+    /// `input_methods = on|off`: text-input, input-method and virtual-keyboard (IME, on-screen keyboards, wtype); read at start
+    pub input_methods: bool,
     /// `accel_profile = flat|adaptive`, `left_handed`, `middle_emulation`, `disable_while_typing`: libinput, every device that has them
     pub accel_flat: bool,
     pub left_handed: bool,
@@ -309,6 +311,7 @@ impl Default for Config {
             hide_cursor_typing: true,
             xwayland: true,
             screencopy: true,
+            input_methods: true,
             accel_flat: false,
             left_handed: false,
             middle_emulation: false,
@@ -539,6 +542,7 @@ impl Config {
             "pointer_speed" => self.pointer_speed = f(val)?.clamp(-1.0, 1.0),
             "natural_scroll" => self.natural_scroll = matches!(val, "on" | "true" | "yes" | "1"),
             "tap_to_click" => self.tap_to_click = matches!(val, "on" | "true" | "yes" | "1"),
+            "input_methods" => self.input_methods = matches!(val, "on" | "true" | "yes" | "1"),
             "screencopy" => self.screencopy = matches!(val, "on" | "true" | "yes" | "1"),
             "xwayland" => self.xwayland = matches!(val, "on" | "true" | "yes" | "1"),
             "hide_cursor_typing" => self.hide_cursor_typing = matches!(val, "on" | "true" | "yes" | "1"),

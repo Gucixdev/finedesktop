@@ -204,7 +204,11 @@ to do, not from reading their source for this list. "Checked" means looked for i
 9. **`ext-foreign-toplevel-list`** (done 2026-12-20, tested in the VM): every window is listed with title and app id, new and
    closed windows and title changes arrive as events. Not done: `wlr-foreign-toplevel-management` (smithay has no server side
    for it; waybar's task list and activate/close from a panel need it, so it would be written by hand).
-10. **Input methods**: `text_input`, `input_method`, `virtual_keyboard` (Polish, Japanese and Chinese input, on-screen keyboard).
+10. **Input methods** (done 2026-12-20, tested in the VM): `text-input-v3`, `input-method-v2` and `virtual-keyboard` (an IME such as
+    fcitx5 or ibus, an on-screen keyboard, `wtype`); `input_methods = off` hides all three. The VM test commits a string from a
+    test input method into a text field and types a key through a virtual keyboard. Not done: `input-method` popups are tracked
+    but their placement next to the cursor is not checked with a real IME (fcitx5/ibus are not tested), and any program on the
+    socket may inject keys (no per-client gate until `security-context`, see item 14).
 11. **Fractional scale and HiDPI per screen** (`wp_fractional_scale`, integer-scale fallback): a 4K screen next to a 1080p one
     is blurry or tiny today. *(idea from GNOME, KDE, COSMIC)*
 12. **Hotplug**: plugging a screen in or out while running; windows of a removed screen must go to another one. Only started

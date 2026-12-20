@@ -141,6 +141,10 @@ pub struct Desktop {
     /// ext-foreign-toplevel-list: every window of the desktop, for panels, task switchers and agents (kept in step by `diff_events`)
     pub foreign_list_state: smithay::wayland::foreign_toplevel_list::ForeignToplevelListState,
     pub foreign: std::collections::HashMap<u32, smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle>,
+    /// text-input-v3, input-method-v2 and virtual-keyboard: the three globals an IME or an on-screen keyboard needs
+    pub text_input_state: smithay::wayland::text_input::TextInputManagerState,
+    pub input_method_state: smithay::wayland::input_method::InputMethodManagerState,
+    pub virtual_keyboard_state: smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState,
     pub sess_lock: Option<crate::handlers::session_lock::SessLock>,
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
     pub copy_frames: Vec<(smithay::output::Output, smithay::wayland::image_copy_capture::Frame)>,
@@ -231,6 +235,10 @@ impl Desktop {
         let idle_notifier_state = smithay::wayland::idle_notify::IdleNotifierState::new(&dh, event_loop.handle());
         let shortcuts_inhibit_state = smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState::new::<Self>(&dh);
         let foreign_list_state = smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new::<Self>(&dh);
+        let im = config.input_methods;
+        let text_input_state = smithay::wayland::text_input::TextInputManagerState::new::<Self>(&dh);
+        let input_method_state = smithay::wayland::input_method::InputMethodManagerState::new::<Self, _>(&dh, move |_| im);
+        let virtual_keyboard_state = smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState::new::<Self, _>(&dh, move |_| im);
         let session_lock_state = smithay::wayland::session_lock::SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
         let output_capture_source =
@@ -322,6 +330,9 @@ impl Desktop {
             shortcuts_inhibit_state,
             foreign_list_state,
             foreign: Default::default(),
+            text_input_state,
+            input_method_state,
+            virtual_keyboard_state,
             sess_lock: None,
             copy_sessions: Vec::new(),
             copy_frames: Vec::new(),

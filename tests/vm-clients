@@ -38,7 +38,7 @@ wait_line() { for _ in $(seq 80); do grep -q "$2" "$out/$1" 2>/dev/null && retur
 
 echo "== globals"
 WAYLAND_DISPLAY=$sock "$probe" globals >$out/globals
-for g in wp_viewporter wp_single_pixel_buffer_manager_v1 zwp_relative_pointer_manager_v1 zwp_pointer_constraints_v1 xdg_activation_v1 wp_cursor_shape_manager_v1 ext_session_lock_manager_v1 ext_idle_notifier_v1 zwp_keyboard_shortcuts_inhibit_manager_v1 ext_foreign_toplevel_list_v1; do
+for g in wp_viewporter wp_single_pixel_buffer_manager_v1 zwp_relative_pointer_manager_v1 zwp_pointer_constraints_v1 xdg_activation_v1 wp_cursor_shape_manager_v1 ext_session_lock_manager_v1 ext_idle_notifier_v1 zwp_keyboard_shortcuts_inhibit_manager_v1 ext_foreign_toplevel_list_v1 zwp_text_input_manager_v3 zwp_input_method_manager_v2 zwp_virtual_keyboard_manager_v1; do
   grep -q "^global $g " $out/globals && ok "global $g" || bad "global $g is not offered"
 done
 
@@ -218,6 +218,24 @@ fd open mon=right "$probe window 5 probe.other > $out/other" >/dev/null
 wait_line list '^list app probe.other' && ok "a new window shows up in the list" || bad "the new window never reached the list"
 wait_line list '^list closed' && ok "when the window goes, the list says closed" || bad "no closed for the gone window"
 wait $listpid 2>/dev/null
+
+echo "== input method: a text field, an input method and a virtual keyboard"; dump=ime
+WAYLAND_DISPLAY=$sock "$probe" ime 16 probe.ime >$out/ime 2>&1 &
+impid=$!
+wait_line ime '^ime bound' || bad "the input method client did not start"
+fd open mon=left "$probe textinput 12 probe.text > $out/text" >/dev/null
+p=$(wait_win probe.text); abs 8000 8000
+wait_line text '^text input enabled' && ok "a text field enabled text-input" || bad "the text field never got the keyboard"
+wait_line ime '^ime activate' && ok "the input method was activated by the text field" || bad "the input method was not activated"
+wait_line text '^commit zazolc' && ok "the text the input method committed reached the text field" || bad "no committed string at the text field"
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null
+wait $impid 2>/dev/null
+dump=vkbd
+fd open mon=left "$probe vkbd 8 probe.vk > $out/vk" >/dev/null
+p=$(wait_win probe.vk); abs 8000 8000
+wait_line vk '^vkbd typed' || bad "the virtual keyboard client did not type"
+wait_line vk '^key 30 Pressed' && ok "a key typed through the virtual keyboard reached the focused window" || bad "the virtual key never arrived"
+sleep 7
 
 dump=; echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
 [ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
