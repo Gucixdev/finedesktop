@@ -1,0 +1,38 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: CONFIG=tests/vm-kbd.d SCRIPT=tests/vm-kbd OUTPUTS=1 ./devqemu headless
+# `ctl kbd` and kb_per_window: each window keeps the layout it was left with, a new window starts on the first.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+wait_id() { for _ in $(seq 80); do r=$(fd state json | python3 -c '
+import json,sys
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]==sys.argv[1] and w["geometry"] and w["geometry"][2]>0: print(w["id"]); sys.exit()' "$1"); [ -n "$r" ] && { echo "$r"; return; }; sleep 0.1; done; }
+cur() { fd kbd | sed 's/.*(\([0-9]*\)\/\([0-9]*\))/\1\/\2/'; }
+
+[ "$(cur)" = "1/2" ] && ok "two layouts, the first is active: $(fd kbd)" || bad "start: '$(fd kbd)'"
+"$probe" window 40 probe.a > /tmp/a.out 2>&1 &
+A=$(wait_id probe.a)
+"$probe" window 40 probe.b > /tmp/b.out 2>&1 &
+B=$(wait_id probe.b)
+[ -n "$A" ] && [ -n "$B" ] && ok "two windows: $A and $B" || bad "windows '$A' '$B'"
+fd win "$A" focus >/dev/null; sleep 0.3
+fd kbd next | grep -q '(2/2)' && ok "kbd next goes to the second layout" || bad "kbd next: $(fd kbd)"
+fd win "$B" focus >/dev/null; sleep 0.3
+[ "$(cur)" = "1/2" ] && ok "the other window is on the first layout (a window never seen starts there)" || bad "B: $(fd kbd)"
+fd win "$A" focus >/dev/null; sleep 0.3
+[ "$(cur)" = "2/2" ] && ok "back in the first window its layout comes back" || bad "A again: $(fd kbd)"
+fd kbd prev | grep -q '(1/2)' && ok "kbd prev wraps back" || bad "kbd prev: $(fd kbd)"
+fd kbd 2 | grep -q '(2/2)' && ok "kbd 2 picks by number" || bad "kbd 2"
+fd kbd pol | grep -q '(1/2)' && ok "kbd pol picks by name" || bad "kbd pol: $(fd kbd)"
+fd kbd 3 | grep -q '^error' && ok "a number out of range is an error" || bad "kbd 3: $(fd kbd 3)"
+fd kbd klingon | grep -q '^error' && ok "an unknown name is an error" || bad "kbd klingon"
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]

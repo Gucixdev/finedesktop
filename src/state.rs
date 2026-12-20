@@ -168,6 +168,8 @@ pub struct Desktop {
     /// windows already announced: id -> (app_id, title)
     pub known: std::collections::HashMap<u32, (String, String)>,
     pub last_focus: Option<u32>,
+    /// the keyboard layout each window last had (`kb_per_window`)
+    pub kb_layouts: std::collections::HashMap<u32, usize>,
     /// the window focused now and the one before it (`focus last`)
     pub last_win: Option<Window>,
     pub prev_win: Option<Window>,
@@ -362,6 +364,7 @@ impl Desktop {
             runtime_set: Vec::new(),
             known: Default::default(),
             last_focus: None,
+            kb_layouts: Default::default(),
             last_win: None,
             prev_win: None,
             welcome: Default::default(),
@@ -708,6 +711,7 @@ impl Desktop {
             self.ruled.remove(&id);
             self.placed.remove(&id);
             self.floating.remove(&id);
+            self.kb_layouts.remove(&id);
             self.sizes.remove(&id);
             self.tags.forget(id);
             self.emit(Event::close(id, &app, &title));
@@ -744,7 +748,8 @@ impl Desktop {
         let now = self.focused().map(|(_, w)| Desktop::win_info(w));
         let id = now.as_ref().map(|n| n.0);
         if id != self.last_focus {
-            self.last_focus = id;
+            let from = std::mem::replace(&mut self.last_focus, id);
+            self.kbd_follow(from, id);
             self.prev_win = self.last_win.take();
             self.last_win = self.focused().map(|(_, w)| w.clone());
             if let Some((id, app, title)) = now {
@@ -1160,6 +1165,7 @@ impl Desktop {
             Action::Spawn(cmd) => crate::keys::spawn(&cmd),
             Action::Open(spec) => return self.open_window(&spec),
             Action::Win(arg) => return self.win_cmd(&arg),
+            Action::Kbd(arg) => return self.kbd_cmd(&arg),
             Action::OutputRescan => return crate::components::compositor_drm::rescan(self),
             Action::Close => {
                 if let Some(w) = self.focused().map(|(_, w)| w.clone()) {

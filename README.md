@@ -257,7 +257,12 @@ to do, not from reading their source for this list. "Checked" means looked for i
     a title that changes after the first look is not matched again; no rule on a window's role or a regex; no "remember this
     window's place" learned from where the user drags it; the Settings menu has no rule editor; `size=` for a tiled window means
     nothing (it needs `float`, which a size implies). *(idea from KDE KWin rules)*
-16. **Keyboard layout per window or per screen and a layout switch key**, sticky and slow keys. *(idea from MATE, GNOME)*
+16. **Keyboard layout** (done 2026-12-20, tested in the VM): `ctl kbd` shows the layout, `ctl kbd next|prev|N|NAME` switches it
+    (bind it, e.g. `bind = super space kbd next`), and `kb_per_window = on` gives every window its own layout (a window never
+    seen starts on the first). Not done: per screen; a layout switch that leaves the window it was made in (a second
+    `grp:` toggle in `kb_options` changes the layout without the compositor knowing, so per-window memory sees it only at the
+    next focus change); the layout name in the bar; sticky and slow keys (accessibility, see item 31).
+    *(idea from MATE, GNOME)*
 17. **Clipboard history and a clipboard that survives its owner closing** (a small built-in manager, no daemon).
 
 **P2 - speed, memory, power** (each one measured before and after, in the VM with `tests/vm-two-monitors` for wake-ups)
@@ -347,7 +352,7 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
   `size=WxH` (50 to 16384) asks a floating window for that size. Example: `rule = xdg-desktop-portal-gtk float=on size=900x600`.
   The first matching rule wins. `ctl open` takes `float=on` and `size=WxH` too.
 - **windows by id (for agents)**: `ctl state json` lists every window with `id`, `app`, `title`, `ws`, `geometry`, `focused`; the same
-  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus|float|tile`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl output rescan` (look at the connectors again: a screen plugged in or out).
+  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus|float|tile`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl kbd [next|prev|N|NAME]` (keyboard layout, see `kb_per_window`), `ctl output rescan` (look at the connectors again: a screen plugged in or out).
 - **open a window somewhere**: `ctl open [mon=N|left|right|up|down|OUTPUT] [ws=N] [name=T] [tag=a,b] [app=ID] COMMAND` starts COMMAND and puts
   its first new window (with app id `ID`, if given; `*` at the end = prefix) where it says, within 10 s; if that place is
   shown, the focus goes there too. Example: `finedesktop ctl open mon=2 ws=3 name=web firefox`. It wins over restore and

@@ -51,6 +51,8 @@ pub enum Action {
     Win(String),
     /// `output rescan`: look at the connectors again (a screen plugged in or out)
     OutputRescan,
+    /// `kbd [next|prev|N|NAME]`: show or switch the keyboard layout
+    Kbd(String),
     Close,
     Quit,
     Reload,
@@ -267,6 +269,8 @@ pub struct Config {
     /// xkb layout list and options, e.g. `kb_layout = pl,gb` and `kb_options = grp:shifts_toggle`
     pub kb_layout: String,
     pub kb_options: String,
+    /// every window keeps its own keyboard layout (`ctl kbd` switches it)
+    pub kb_per_window: bool,
     /// shell commands a mode runs when it is entered / left (mode files only)
     pub enter: String,
     pub leave: String,
@@ -352,6 +356,7 @@ impl Default for Config {
             engine: String::new(),
             kb_layout: String::new(),
             kb_options: String::new(),
+            kb_per_window: false,
             enter: String::new(),
             leave: String::new(),
             panels: true,
@@ -394,6 +399,7 @@ pub fn parse_action(line: &str) -> Result<Action, String> {
         "open" if !rest.is_empty() => Action::Open(rest.into()),
         "win" if !rest.is_empty() => Action::Win(rest.into()),
         "output" if rest == "rescan" => Action::OutputRescan,
+        "kbd" => Action::Kbd(rest.into()),
         "close" => Action::Close,
         "quit" => Action::Quit,
         "reload" => Action::Reload,
@@ -587,6 +593,7 @@ impl Config {
             "welcome" => self.panel_files.push(val.into()),
             "kb_layout" => self.kb_layout = val.into(),
             "kb_options" => self.kb_options = val.into(),
+            "kb_per_window" => self.kb_per_window = matches!(val, "on" | "true" | "yes" | "1"),
             "engine" => self.engine = val.to_string(),
             "mouse_follows_focus" => self.mouse_follows_focus = matches!(val, "on" | "true" | "yes" | "1"),
             "corners" => self.corners = matches!(val, "on" | "true" | "yes" | "1"),

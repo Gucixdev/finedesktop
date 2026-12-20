@@ -1,0 +1,3 @@
+# two layouts; every window keeps its own
+kb_layout = pl,us
+kb_per_window = on
