@@ -102,6 +102,10 @@ pub struct Desktop {
     pub menu_hold: Option<crate::components::menu::Hold>,
     /// something a bar shows changed; the `bar` event goes out on the next frame
     pub bar_dirty: bool,
+    /// the DRM backend drew in this turn of the loop (so the turn needs no draw of its own, components/compositor_drm.rs)
+    pub drawn: bool,
+    /// a spring is still moving: draw again even when the last frame looked the same
+    pub animating: bool,
     /// the last keyboard or pointer input, and which idle actions have fired since (components/sessions.rs)
     pub last_input: std::time::Instant,
     pub idle_done: u8,
@@ -244,6 +248,8 @@ impl Desktop {
             theme_draft: None,
             input_devices: Vec::new(),
             bar_dirty: true,
+            drawn: false,
+            animating: false,
             last_input: std::time::Instant::now(),
             idle_done: 0,
             idle_inhibitors: Vec::new(),

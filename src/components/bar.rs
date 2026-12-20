@@ -550,6 +550,7 @@ pub fn overlay(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output
     // its tabs down the left; the panel slides in on a spring.
     if mi == state.focus_mon {
         let moving = state.fx.step(std::time::Instant::now());
+        state.animating = moving;
         if moving {
             state.bar_dirty = true;
         }

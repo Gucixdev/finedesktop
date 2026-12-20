@@ -63,10 +63,10 @@ struct Head {
     last: std::time::Instant,
     /// a delayed draw is already waiting (`max_fps`): do not stack another
     waiting: bool,
-    /// draws in a row that found nothing to show (the idle poll slows down as it grows)
-    quiet: u32,
-    /// the pending idle poll, so that input or a client commit can cut it short
-    idle_token: Option<RegistrationToken>,
+    /// a frame is on its way to the screen: its vblank draws the next one, so nobody else needs to
+    queued: bool,
+    /// the draw that is scheduled (`kick`, or the retry after an error), so a second kick replaces it, never stacks
+    wake: Option<RegistrationToken>,
 }
 
 /// Everything the DRM backend owns; lives in `Desktop::drm`.
@@ -214,7 +214,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
                 },
             }
         }
-        heads.insert(crtc, Head { output, compositor, last: std::time::Instant::now(), waiting: false, quiet: 0, idle_token: None });
+        heads.insert(crtc, Head { output, compositor, last: std::time::Instant::now(), waiting: false, queued: false, wake: None });
     }
     if heads.is_empty() {
         return Err("no connected output".into());
@@ -241,6 +241,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
             if let Some(d) = state.drm.as_mut()
                 && let Some(h) = d.heads.get_mut(&crtc) {
                     let _ = h.compositor.frame_submitted();
+                    h.queued = false;
                 }
             render_paced(state, crtc);
         }
@@ -255,6 +256,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
             if let Some(d) = state.drm.as_mut() {
                 d.active = false;
                 d.drm.pause();
+                d.heads.values_mut().for_each(|h| h.queued = false); // no vblank comes for a frame sent before the pause
             }
         }
         SessionEvent::ActivateSession => {
@@ -266,6 +268,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
                 let _ = d.drm.activate(true);
                 for h in d.heads.values_mut() {
                     h.compositor.reset_buffers();
+                    h.queued = false;
                 }
                 d.heads.keys().copied().collect()
             }).unwrap_or_default();
@@ -319,36 +322,50 @@ fn pace_wait(cap: i32, since: Duration) -> Duration {
     Duration::from_micros(1_000_000 / cap as u64).saturating_sub(since)
 }
 
-/// How long an output with nothing to show waits before it looks again: 16 ms, or the frame period when `max_fps` is lower.
+/// How long an output waits before it tries again after an error or while a spring moves: 16 ms, or the frame period when `max_fps` is lower.
 fn idle_poll(cap: i32) -> Duration {
     Duration::from_millis(16).max(pace_wait(cap, Duration::ZERO))
 }
 
-/// Polls in a row (about half a second at 16 ms) after which an idle screen is looked at only a few times a second.
-const QUIET_POLLS: u32 = 30;
-const SLOW_POLL: Duration = Duration::from_millis(100);
-
-/// The idle poll after `quiet` empty draws in a row: `idle_poll`, then `SLOW_POLL` once the screen has been still for a while.
-/// Input and client commits call `kick`, so only changes with no other signal (the clock, a notification) wait for it.
-fn idle_wait(cap: i32, quiet: u32) -> Duration {
-    if quiet >= QUIET_POLLS { idle_poll(cap).max(SLOW_POLL) } else { idle_poll(cap) }
-}
-
-/// Something changed that has to be drawn: cut the idle poll short and draw on the next turn of the loop.
+/// Something changed that has to be drawn: draw on the next turn of the loop. An output with a frame already on its way
+/// (or a delayed draw waiting for `max_fps`) is left alone: its vblank draws the change.
 pub fn kick(state: &mut Desktop) {
+    let handle = state.loop_handle.clone();
     let Some(d) = state.drm.as_mut() else { return };
-    let kicks: Vec<(crtc::Handle, RegistrationToken)> = d.heads.iter_mut().filter_map(|(c, h)| h.idle_token.take().map(|t| (*c, t))).collect();
-    for (crtc, token) in kicks {
-        state.loop_handle.remove(token);
-        state.loop_handle.insert_source(Timer::immediate(), move |_, _, s| {
-            render(s, crtc);
-            TimeoutAction::Drop
-        }).ok();
+    for (crtc, h) in d.heads.iter_mut().filter(|(_, h)| !h.queued && !h.waiting) {
+        arm(&handle, h, *crtc, Duration::ZERO);
     }
 }
 
-/// Draw one output and queue the frame. When nothing changed no vblank will come, so poll again shortly.
+/// After every turn of the loop: whatever woke it (a protocol request, a timer, a pipe, a socket) may have changed what is
+/// on screen, so look once, unless this turn was our own draw. That is what makes the idle event driven: no poll, a draw
+/// per wake-up at most, and none when nothing happened. A change that lands in the same turn as a draw but is dispatched
+/// after it waits for the next wake-up (the clock ticks every second).
+pub fn turn(state: &mut Desktop) {
+    if !std::mem::take(&mut state.drawn) {
+        kick(state);
+    }
+    state.life_poke();
+}
+
+/// Schedule the next draw of `head` after `delay`, replacing the one that is scheduled.
+fn arm(handle: &smithay::reexports::calloop::LoopHandle<'static, Desktop>, head: &mut Head, crtc: crtc::Handle, delay: Duration) {
+    if let Some(t) = head.wake.take() {
+        handle.remove(t);
+    }
+    head.wake = handle.insert_source(Timer::from_duration(delay), move |_, _, s| {
+        if let Some(h) = s.drm.as_mut().and_then(|d| d.heads.get_mut(&crtc)) {
+            h.wake = None;
+        }
+        render(s, crtc);
+        TimeoutAction::Drop
+    }).ok();
+}
+
+/// Draw one output and queue the frame. When nothing changed no vblank comes and nothing is scheduled: the next wake-up
+/// (`turn`) looks again.
 fn render(state: &mut Desktop, crtc: crtc::Handle) {
+    state.drawn = true;
     // the overlay needs `&mut Desktop` and the renderer at once: lift the backend out of the state meanwhile
     let Some(mut d) = state.drm.take() else { return };
     render_with(state, &mut d, crtc);
@@ -390,17 +407,23 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     }
 
     let clear = if locked { [0.0, 0.0, 0.0, 1.0] } else { state.config.background };
-    let mut queued = false;
+    let mut failed = false;
     match head.compositor.render_frame(&mut d.renderer, &elements, clear, FrameFlags::DEFAULT) {
         Ok(r) => {
             if !r.is_empty {
                 match head.compositor.queue_frame(()) {
-                    Ok(()) => queued = true,
-                    Err(e) => tracing::warn!("queue_frame: {e}"),
+                    Ok(()) => head.queued = true,
+                    Err(e) => {
+                        tracing::warn!("queue_frame: {e}");
+                        failed = true;
+                    }
                 }
             }
         }
-        Err(e) => tracing::warn!("render_frame: {e}"),
+        Err(e) => {
+            tracing::warn!("render_frame: {e}");
+            failed = true;
+        }
     }
 
     let t = state.start_time.elapsed();
@@ -410,26 +433,11 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     state.popups.cleanup();
     let _ = state.display_handle.flush_clients();
 
-    if !queued {
-        // an idle screen has no vblank to wait for: poll at the frame limit too, or it draws 60 times a second for nothing
-        let quiet = d.heads.get_mut(&crtc).map(|h| { h.quiet = h.quiet.saturating_add(1); h.quiet }).unwrap_or(0);
-        let poll = idle_wait(state.config.max_fps, quiet);
-        // one idle poll at a time: a draw that came from elsewhere (vblank, the frame limit) must not stack a second timer
-        if d.heads.get(&crtc).is_some_and(|h| h.idle_token.is_some()) {
-            return;
-        }
-        let token = state.loop_handle.insert_source(Timer::from_duration(poll), move |_, _, s| {
-            if let Some(h) = s.drm.as_mut().and_then(|d| d.heads.get_mut(&crtc)) {
-                h.idle_token = None;
-            }
-            render(s, crtc);
-            TimeoutAction::Drop
-        }).ok();
-        if let Some(h) = d.heads.get_mut(&crtc) {
-            h.idle_token = token;
-        }
-    } else if let Some(h) = d.heads.get_mut(&crtc) {
-        h.quiet = 0;
+    // an error leaves no vblank to wait for, and a spring still moving may draw the same pixels twice: look again shortly.
+    // Otherwise an idle screen schedules nothing at all.
+    let retry = failed || state.animating;
+    if let Some(h) = d.heads.get_mut(&crtc).filter(|h| retry && !h.queued) {
+        arm(&state.loop_handle, h, crtc, idle_poll(state.config.max_fps));
     }
 }
 
@@ -459,33 +467,10 @@ mod tests {
     }
 
     #[test]
-    fn a_still_screen_is_looked_at_less_and_less_often() {
-        assert_eq!(idle_wait(0, 0), Duration::from_millis(16));
-        assert_eq!(idle_wait(0, QUIET_POLLS - 1), Duration::from_millis(16));
-        assert_eq!(idle_wait(0, QUIET_POLLS), SLOW_POLL);
-        // a low frame limit still wins when it is slower than the slow poll
-        assert_eq!(idle_wait(5, QUIET_POLLS), Duration::from_millis(200));
-        assert_eq!(idle_wait(30, 0), idle_poll(30));
-    }
-
-    #[test]
     fn an_idle_screen_polls_at_the_cap_not_faster() {
         assert_eq!(idle_poll(0), Duration::from_millis(16));
         assert_eq!(idle_poll(144), Duration::from_millis(16));
         assert_eq!(idle_poll(30), Duration::from_micros(33_333));
-    }
-
-    /// With `FD_ORACLE_IDLE=file` (lean4/run): `cap quiet -> wait` in µs, the lines `oracle idle` of the Lean model prints.
-    #[test]
-    fn oracle_idle_wait() {
-        let Some(path) = std::env::var_os("FD_ORACLE_IDLE") else { return };
-        let mut out = String::new();
-        for cap in [-5, 0, 1, 2, 24, 30, 59, 60, 62, 63, 75, 120, 144, 240, 999, 1_000_000, 1_000_001, 5_000_000] {
-            for quiet in [0u32, 1, 29, 30, 31, 100, 1_000_000] {
-                out += &format!("{cap} {quiet} -> {}\n", idle_wait(cap, quiet).as_micros());
-            }
-        }
-        std::fs::write(path, out).unwrap();
     }
 
     /// With `FD_ORACLE_PACE=file` (lean4/run): `cap since -> wait idle` in µs, the lines `oracle pace` of the Lean model prints.

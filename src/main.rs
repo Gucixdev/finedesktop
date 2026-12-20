@@ -65,29 +65,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sock = ipc::init(&event_loop.handle(), &state.socket_name.to_string_lossy())?;
     unsafe { std::env::set_var("FD_SOCK", &sock) };
 
-    // once a second: redraw the bar when its interval is due, fire the `minute` event on the minute change
-    {
-        use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-        let (mut last_min, mut tick) = (String::new(), 0u64);
-        event_loop.handle().insert_source(Timer::from_duration(std::time::Duration::from_secs(1)), move |_, _, st| {
-            tick += 1;
-            if tick % 3 == 0 {
-                st.reload_panels();
-            }
-            st.idle_tick();
-            if tick % st.config.bar_interval.max(1) == 0 {
-                st.bar_dirty = true;
-            }
-            let hm = components::widgets::now("%H:%M");
-            if hm != last_min {
-                if !last_min.is_empty() {
-                    st.emit(components::hooks::Event::minute(&hm));
-                }
-                last_min = hm;
-            }
-            TimeoutAction::ToDuration(std::time::Duration::from_secs(1))
-        })?;
-    }
     state.widgets.configure(&state.config);
     if config::engine_path(&state.config).is_some_and(|p| p.is_file())
         && let Err(e) = state.reload_engine() {
@@ -100,25 +77,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.add_component(Box::new(components::autostart::Autostart));
     state.add_component(Box::new(components::restore::Restore::default()));
     state.add_component(Box::new(components::power::Power::default()));
-    {
-        // frame clock for update / fixed update / tick (flows/lifecycle.rs)
-        use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-        let step = std::time::Duration::from_millis(16);
-        let mut last = std::time::Instant::now();
-        event_loop.handle().insert_source(Timer::from_duration(step), move |_, _, st| {
-            let now = std::time::Instant::now();
-            st.life_step((now - last).as_secs_f32());
-            last = now;
-            TimeoutAction::ToDuration(step)
-        })?;
-    }
+    state.life_clock();
     state.life_start();
     if let [flag, command, ..] = args.as_slice()
         && (flag == "-c" || flag == "--command") {
             keys::spawn(command);
         }
 
-    event_loop.run(None, &mut state, move |_| {})?;
+    event_loop.run(None, &mut state, components::compositor_drm::turn)?;
     state.life_destroy();
     let _ = std::fs::remove_file(sock);
     if components::restore::RESTART.load(std::sync::atomic::Ordering::Relaxed) {
