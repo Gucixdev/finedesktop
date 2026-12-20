@@ -18,6 +18,33 @@ use smithay::{
 
 use crate::Desktop;
 
+impl Desktop {
+    /// Start moving (`edges` None) or resizing an X11 window with the pointer. Only while a button is held: a request without
+    /// one (or a late one) is ignored. A tiled window becomes floating first, or the layout would put it back.
+    fn x11_grab(&mut self, window: &X11Surface, edges: Option<crate::grabs::resize_grab::ResizeEdge>) {
+        use smithay::{input::pointer::{Focus, GrabStartData}, utils::SERIAL_COUNTER};
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        let Some(button) = self.buttons_down.first().copied() else { return };
+        let Some(win) = self.space.elements().find(|w| w.x11_surface() == Some(window)).cloned() else { return };
+        if window.is_override_redirect() {
+            return;
+        }
+        let id = Desktop::win_info(&win).0;
+        if self.floating.insert(id) {
+            self.retile();
+        }
+        let Some(loc) = self.space.element_location(&win) else { return };
+        let size = win.geometry().size;
+        let grab = crate::grabs::MoveSurfaceGrab {
+            start_data: GrabStartData { focus: None, button, location: pointer.current_location() },
+            window: win,
+            initial_window_location: loc,
+            resize: edges.map(|e| (e, Rectangle::new(loc, size))),
+        };
+        pointer.set_grab(self, grab, SERIAL_COUNTER.next_serial(), Focus::Clear);
+    }
+}
+
 impl XWaylandShellHandler for Desktop {
     fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
         &mut self.xwayland_shell_state
@@ -202,9 +229,26 @@ impl XwmHandler for Desktop {
         crate::components::xwayland::restart(self);
     }
 
-    fn resize_request(&mut self, _xwm: XwmId, _window: X11Surface, _button: u32, _edge: ResizeEdge) {}
+    /// A program asks to be resized or moved by the pointer (`_NET_WM_MOVERESIZE`: GTK and Qt windows that draw their own title
+    /// bar do it): the desktop takes the pointer for as long as the button is down.
+    fn resize_request(&mut self, _xwm: XwmId, window: X11Surface, _button: u32, edge: ResizeEdge) {
+        use crate::grabs::resize_grab::ResizeEdge as E;
+        let edges = match edge {
+            ResizeEdge::Top => E::TOP,
+            ResizeEdge::Bottom => E::BOTTOM,
+            ResizeEdge::Left => E::LEFT,
+            ResizeEdge::TopLeft => E::TOP_LEFT,
+            ResizeEdge::BottomLeft => E::BOTTOM_LEFT,
+            ResizeEdge::Right => E::RIGHT,
+            ResizeEdge::TopRight => E::TOP_RIGHT,
+            ResizeEdge::BottomRight => E::BOTTOM_RIGHT,
+        };
+        self.x11_grab(&window, Some(edges));
+    }
 
-    fn move_request(&mut self, _xwm: XwmId, _window: X11Surface, _button: u32) {}
+    fn move_request(&mut self, _xwm: XwmId, window: X11Surface, _button: u32) {
+        self.x11_grab(&window, None);
+    }
 
     fn fullscreen_request(&mut self, _xwm: XwmId, window: X11Surface) {
         let _ = window.set_fullscreen(true);

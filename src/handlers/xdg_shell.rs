@@ -96,6 +96,7 @@ impl XdgShellHandler for Desktop {
                 start_data,
                 window,
                 initial_window_location,
+                resize: None,
             };
 
             pointer.set_grab(self, grab, serial, Focus::Clear);

@@ -40,9 +40,10 @@ pub fn arrange(win: &Window, rect: Option<smithay::utils::Rectangle<i32, smithay
         });
         top.send_pending_configure();
     } else if let Some(x) = win.x11_surface() {
-        // an X11 window learns its place as well as its size
+        // an X11 window learns its place as well as its size; without a rectangle it keeps the place it was last given
+        // (its `geometry()` has no place of its own: asking for that would put a floating window back at 0,0 on every layout)
         let geo = x.geometry();
-        let _ = x.configure(rect.unwrap_or(geo));
+        let _ = x.configure(rect.unwrap_or_else(|| smithay::utils::Rectangle::new(x.last_configure().loc, geo.size)));
     }
 }
 

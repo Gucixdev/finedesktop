@@ -1,5 +1,8 @@
 //! `x11probe CLASS [dialog] [SECONDS]`: map a 300x200 window of class CLASS (title "x11 CLASS"), with `dialog` also a
 //! 160x100 window transient for it, then keep them for SECONDS (default 20) and exit. Prints `mapped NAME` per window.
+//! `mr=move|br|tl` asks the window manager (`_NET_WM_MOVERESIZE`) to move the window, or to resize it by its bottom right or
+//! top left corner, when a button goes down on it; prints `moveresize sent`. Every `ConfigureNotify` of the window prints
+//! `configure X Y W H`.
 //! `copy=TEXT` owns the clipboard and serves TEXT as UTF8_STRING; `paste` asks for it and prints `pasted TEXT` (or
 //! `paste failed`); `primary` makes both use PRIMARY instead of CLIPBOARD. Prints `owned` once it owns the selection.
 
@@ -7,7 +10,7 @@ use x11rb::{
     connection::Connection,
     protocol::{
         Event,
-        xproto::{AtomEnum, ConnectionExt, CreateWindowAux, EventMask, PropMode, SelectionNotifyEvent, WindowClass, SELECTION_NOTIFY_EVENT},
+        xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, CreateWindowAux, EventMask, PropMode, SelectionNotifyEvent, WindowClass, SELECTION_NOTIFY_EVENT},
     },
     CURRENT_TIME,
     wrapper::ConnectionExt as _,
@@ -15,7 +18,7 @@ use x11rb::{
 
 fn window(c: &impl Connection, root: u32, depth: u8, class: &str, title: &str, w: u16, h: u16, parent: Option<u32>) -> u32 {
     let id = c.generate_id().unwrap();
-    c.create_window(depth, id, root, 0, 0, w, h, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new().background_pixel(0x336699)).unwrap();
+    c.create_window(depth, id, root, 0, 0, w, h, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new().background_pixel(0x336699).event_mask(EventMask::BUTTON_PRESS | EventMask::STRUCTURE_NOTIFY)).unwrap();
     c.change_property8(PropMode::REPLACE, id, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes()).unwrap();
     let cls = format!("{class}\0{class}\0");
     c.change_property8(PropMode::REPLACE, id, AtomEnum::WM_CLASS, AtomEnum::STRING, cls.as_bytes()).unwrap();
@@ -71,6 +74,17 @@ fn main() {
                 c.send_event(false, r.requestor, EventMask::NO_EVENT, ev).unwrap();
                 c.flush().unwrap();
             }
+            Some(Event::ButtonPress(b)) => {
+                if let Some(mr) = args.iter().find_map(|a| a.strip_prefix("mr=")) {
+                    // _NET_WM_MOVERESIZE directions: 0 size top left, 4 size bottom right, 8 move
+                    let dir = match mr { "br" => 4, "tl" => 0, _ => 8 };
+                    let ev = ClientMessageEvent::new(32, b.event, atom("_NET_WM_MOVERESIZE"), [b.root_x as u32, b.root_y as u32, dir, 1, 1]);
+                    c.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ev).unwrap();
+                    c.flush().unwrap();
+                    println!("moveresize sent {mr}");
+                }
+            }
+            Some(Event::ConfigureNotify(n)) if n.window == main => println!("configure {} {} {} {}", n.x, n.y, n.width, n.height),
             Some(Event::SelectionNotify(n)) => {
                 if n.property == 0 {
                     println!("paste failed");

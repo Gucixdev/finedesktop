@@ -16,10 +16,16 @@ use smithay::{
     utils::{Logical, Point},
 };
 
+/// The smallest an X11 window can be dragged to.
+const MIN_W: i32 = 80;
+const MIN_H: i32 = 40;
+
 pub struct MoveSurfaceGrab {
     pub start_data: PointerGrabStartData<Desktop>,
     pub window: Window,
     pub initial_window_location: Point<i32, Logical>,
+    /// An X11 window that is being resized, not moved: the edges that follow the pointer and the rectangle it started with.
+    pub resize: Option<(crate::grabs::resize_grab::ResizeEdge, smithay::utils::Rectangle<i32, Logical>)>,
 }
 
 impl PointerGrab<Desktop> for MoveSurfaceGrab {
@@ -34,9 +40,31 @@ impl PointerGrab<Desktop> for MoveSurfaceGrab {
         handle.motion(data, None, event);
 
         let delta = event.location - self.start_data.location;
-        let new_location = self.initial_window_location.to_f64() + delta;
-        data.space
-            .map_element(self.window.clone(), new_location.to_i32_round(), true);
+        if let Some((edges, start)) = self.resize {
+            // an X11 window: the size is the program's to take, so ask for the rectangle the pointer draws
+            let (dx, dy) = (delta.x.round() as i32, delta.y.round() as i32);
+            let mut r = start;
+            if edges.contains(crate::grabs::resize_grab::ResizeEdge::LEFT) {
+                r.size.w = (start.size.w - dx).max(MIN_W);
+                r.loc.x = start.loc.x + start.size.w - r.size.w;
+            } else if edges.contains(crate::grabs::resize_grab::ResizeEdge::RIGHT) {
+                r.size.w = (start.size.w + dx).max(MIN_W);
+            }
+            if edges.contains(crate::grabs::resize_grab::ResizeEdge::TOP) {
+                r.size.h = (start.size.h - dy).max(MIN_H);
+                r.loc.y = start.loc.y + start.size.h - r.size.h;
+            } else if edges.contains(crate::grabs::resize_grab::ResizeEdge::BOTTOM) {
+                r.size.h = (start.size.h + dy).max(MIN_H);
+            }
+            if let Some(x) = self.window.x11_surface() {
+                let _ = x.configure(r);
+            }
+            data.space.map_element(self.window.clone(), r.loc, true);
+            return;
+        }
+        let new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
+        data.space.map_element(self.window.clone(), new_location, true);
+        data.place_x11(&self.window, (new_location.x, new_location.y));
     }
 
     fn relative_motion(
@@ -57,11 +85,8 @@ impl PointerGrab<Desktop> for MoveSurfaceGrab {
     ) {
         handle.button(data, event);
 
-        // The button is a button code as defined in the
-        // Linux kernel's linux/input-event-codes.h header file, e.g. BTN_LEFT.
-        const BTN_LEFT: u32 = 0x110;
-
-        if !handle.current_pressed().contains(&BTN_LEFT) {
+        // an X11 program may start the move with another button: the grab lasts while any button is down
+        if handle.current_pressed().is_empty() {
             // No more buttons are pressed, release the grab.
             handle.unset_grab(self, data, event.serial, event.time, true);
         }

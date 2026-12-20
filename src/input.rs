@@ -177,6 +177,10 @@ impl Desktop {
                 let button = event.button_code();
 
                 let button_state = event.state();
+                self.buttons_down.retain(|b| *b != button);
+                if ButtonState::Pressed == button_state {
+                    self.buttons_down.push(button);
+                }
 
                 if ButtonState::Pressed == button_state && self.sess_lock.is_some() {
                     // the locker has the keyboard on the monitor that was clicked

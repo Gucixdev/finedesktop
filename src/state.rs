@@ -172,6 +172,8 @@ pub struct Desktop {
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
     /// wlr-screencopy frames that have a buffer and wait for the next draw of their screen
     pub wlr_frames: Vec<crate::handlers::screencopy::Pending>,
+    /// the pointer buttons that are down now (a program that asks to be moved is believed only while one is)
+    pub buttons_down: Vec<u32>,
     /// windows that wait for their screen to come back
     pub orphans: Vec<Orphan>,
     /// wlr-foreign-toplevel-management: the programs that listen
@@ -386,6 +388,7 @@ impl Desktop {
             gamma_claim: Default::default(),
             sess_lock: None,
             copy_sessions: Vec::new(),
+            buttons_down: Vec::new(),
             orphans: Vec::new(),
             toplevel_mgrs: Vec::new(),
             security_context,
@@ -1133,7 +1136,7 @@ impl Desktop {
     }
 
     /// An X11 window is told its place before it is mapped there; an xdg window needs nothing (it learns its size).
-    fn place_x11(&self, win: &Window, loc: (i32, i32)) {
+    pub fn place_x11(&self, win: &Window, loc: (i32, i32)) {
         if let Some(x) = win.x11_surface() {
             let _ = x.configure(smithay::utils::Rectangle::new(loc.into(), x.geometry().size));
         }

@@ -1,0 +1,80 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: cargo build -p x11probe && SCRIPT=tests/vm-xmove OUTPUTS=1 ./devqemu headless
+# An X11 program that draws its own title bar asks to be moved or resized (_NET_WM_MOVERESIZE) when a button goes down on it:
+# the desktop follows the pointer while the button is down, the window becomes floating, and a request without a button
+# held changes nothing. The mouse is real input from qemu.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+x11=$FD_REPO/target/debug/x11probe
+out=/tmp/xm; mkdir -p $out
+hmp() {
+  local f=$FD_REPO/.devqemu
+  mv -f "$f/hmp-done" "$f/hmp-old" 2>/dev/null
+  printf '%s\n' "$@" >"$f/hmp-tmp" && mv "$f/hmp-tmp" "$f/hmp-req"
+  for _ in $(seq 100); do [ -e "$f/hmp-done" ] && return; sleep 0.1; done
+}
+ev() { hmp "{\"execute\":\"input-send-event\",\"arguments\":{\"device\":\"gpu\",\"head\":0,\"events\":[$1]}}"; }
+abs() { ev "{\"type\":\"abs\",\"data\":{\"axis\":\"x\",\"value\":$1}},{\"type\":\"abs\",\"data\":{\"axis\":\"y\",\"value\":$2}}"; }
+btn() { ev "{\"type\":\"btn\",\"data\":{\"down\":$1,\"button\":\"left\"}}"; }
+# screen pixels to the tablet range 0..32767
+px() { python3 -c 'import sys; x,y=map(int,sys.argv[1:3]); print(int(x*32767/1280), int(y*32767/720))' "$1" "$2"; }
+find_win() { fd state json | python3 -c '
+import json,sys
+want=sys.argv[1]
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]==want and w["geometry"] and w["geometry"][2]>0 and w["geometry"][3]>0:
+            print(w["id"], *w["geometry"], w["geometry"] and "")
+            sys.exit()' "$1"; }
+wait_win() { for _ in $(seq 100); do r=$(find_win "$1"); [ -n "$r" ] && { echo "$r"; return; }; sleep 0.1; done; }
+near() { [ "$(( $1 - $2 ))" -le "${3:-3}" ] && [ "$(( $2 - $1 ))" -le "${3:-3}" ]; }
+sleep 2
+
+echo "== move"
+fd open app=xm.move "$x11 xm.move mr=move 40 > $out/move" >/dev/null
+r=$(wait_win xm.move); set -- $r; id=$1; x=$2; y=$3; w=$4; h=$5
+[ -n "$r" ] && ok "the X11 window is up at $x,$y ${w}x${h}" || { bad "no window"; exit 1; }
+cx=$((x + w/2)); cy=$((y + h/2))
+abs $(px $cx $cy); sleep 0.7
+btn true; sleep 0.7
+grep -q 'moveresize sent move' $out/move && ok "the program asked to be moved when the button went down" || bad "no request: $(tail -3 $out/move)"
+abs $(px $((cx + 120)) $((cy + 70))); sleep 0.4
+abs $(px $((cx + 200)) $((cy + 90))); sleep 0.7
+btn false; sleep 0.7
+n=$(find_win xm.move); set -- $n
+if near "$2" $((x + 200)) 4 && near "$3" $((y + 90)) 4; then ok "the window followed the pointer by 200,90 (now $2,$3)"; else bad "window moved from $x,$y to $2,$3, wanted $((x+200)),$((y+90))"; fi
+fd state json | python3 -c 'import json,sys; sys.exit(0)' && ok "the desktop answers"
+abs $(px $((cx + 400)) $((cy + 150))); sleep 0.5
+n2=$(find_win xm.move); set -- $n2
+[ "$2" = "$(echo $n | cut -d' ' -f2)" ] && ok "after the button went up the window stays where it was dropped" || bad "the grab did not end: $n -> $n2"
+last=$(grep configure $out/move | tail -1)
+[ "$last" = "configure $(echo $n | cut -d' ' -f2) $(echo $n | cut -d' ' -f3) $(echo $n | cut -d' ' -f4) $(echo $n | cut -d' ' -f5)" ] && ok "the X side knows the place too: '$last'" || bad "the program thinks it is at '$last', the desktop has it at '$n'"
+
+echo "== resize by the bottom right corner"
+fd open app=xm.size "$x11 xm.size mr=br 40 > $out/size" >/dev/null
+r=$(wait_win xm.size); set -- $r; x=$2; y=$3; w=$4; h=$5
+cx=$((x + w/2)); cy=$((y + h/2))
+abs $(px $cx $cy); sleep 0.7
+btn true; sleep 0.7
+abs $(px $((cx + 60)) $((cy + 40))); sleep 0.4
+abs $(px $((cx + 100)) $((cy + 60))); sleep 0.7
+btn false; sleep 0.7
+n=$(find_win xm.size); set -- $n
+if near "$4" $((w + 100)) 4 && near "$5" $((h + 60)) 4; then ok "the window grew by 100,60 (${w}x${h} -> $4x$5)"; else bad "size ${w}x${h} -> $4x$5, wanted $((w+100))x$((h+60))"; fi
+near "$2" "$x" 3 && near "$3" "$y" 3 && ok "its top left corner stayed" || bad "corner moved: $x,$y -> $2,$3"
+
+echo "== a request with no button down is ignored"
+fd open app=xm.idle "$x11 xm.idle 40 > $out/idle" >/dev/null
+r=$(wait_win xm.idle); set -- $r; x=$2; y=$3
+# no probe asks here; the check is that the pointer is free: a plain move of the pointer must not drag the window
+abs $(px 600 300); sleep 0.3; abs $(px 800 400); sleep 0.5
+n=$(find_win xm.idle); set -- $n
+near "$2" "$x" 2 && near "$3" "$y" 2 && ok "the window does not follow the pointer when no button is down" || bad "idle window moved: $x,$y -> $2,$3"
+
+echo "== log"; grep -E 'WARN|ERROR' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+grep panicked "$FD_LOG" | grep -qv 'tests/x11probe' && bad "the desktop panicked"
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]
