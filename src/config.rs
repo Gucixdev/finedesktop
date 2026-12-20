@@ -45,6 +45,10 @@ pub enum WsSel {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Spawn(String),
+    /// `open [mon=N|OUTPUT] [ws=N] [name=T] [tag=a,b] [app=ID] COMMAND`: start COMMAND and place its first window
+    Open(String),
+    /// `win ID close|focus|move [mon=..] [ws=..]`: one window by its id
+    Win(String),
     Close,
     Quit,
     Reload,
@@ -356,6 +360,8 @@ pub fn parse_action(line: &str) -> Result<Action, String> {
     let num = |s: &str| s.trim_start_matches('+').parse::<f32>().map_err(|_| format!("not a number: {s:?}"));
     Ok(match cmd {
         "spawn" if !rest.is_empty() => Action::Spawn(rest.into()),
+        "open" if !rest.is_empty() => Action::Open(rest.into()),
+        "win" if !rest.is_empty() => Action::Win(rest.into()),
         "close" => Action::Close,
         "quit" => Action::Quit,
         "reload" => Action::Reload,

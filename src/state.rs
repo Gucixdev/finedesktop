@@ -131,6 +131,10 @@ pub struct Desktop {
     pub fx: crate::components::fx::Fx,
     /// windows the rules have been applied to
     pub ruled: std::collections::HashSet<u32>,
+    /// `ctl open` requests waiting for their window (components/window.rs)
+    pub opens: Vec<crate::components::window::Open>,
+    /// dialogs already centred over their parent (components/window.rs)
+    pub placed: std::collections::HashSet<u32>,
     /// places saved for apps that were started again after a restart (components/restore.rs)
     pub pending: Vec<crate::components::restore::Row>,
     pub low_warned: bool,
@@ -260,6 +264,8 @@ impl Desktop {
             wallpaper_shown: None,
             fx: Default::default(),
             ruled: Default::default(),
+            opens: Vec::new(),
+            placed: Default::default(),
             pending: Vec::new(),
             low_warned: false,
             names: Default::default(),
@@ -441,13 +447,34 @@ impl Desktop {
                 self.space.unmap_elem(&w);
             }
             let ws = &self.mons[mi].ws[cur];
-            let plan = self.engine.arrange(ws.layout, area, ws.clients.len(), ws.focus, &ws.params);
             let clients = ws.clients.clone();
             let focus = ws.focus;
+            // dialogs (a window with a parent, or one that cannot be resized) float over their parent and take no tile
+            let dialog: Vec<bool> = clients.iter().map(crate::components::window::is_dialog).collect();
+            let tiled: Vec<Window> = clients.iter().zip(&dialog).filter(|(_, d)| !**d).map(|(w, _)| w.clone()).collect();
+            // while a dialog has the focus, the layout keeps showing its parent
+            let anchor = clients.get(focus).map(|f| if dialog[focus] { crate::components::window::parent_of(f, &clients).unwrap_or_else(|| f.clone()) } else { f.clone() });
+            let tfocus = anchor.and_then(|a| tiled.iter().position(|w| *w == a)).unwrap_or(0);
+            let plan = self.engine.arrange(ws.layout, area, tiled.len(), tfocus, &ws.params);
             self.mons[mi].bar = plan.bar;
-            for (ci, (win, slot)) in clients.into_iter().zip(plan.slots).enumerate() {
+            let mut slots = plan.slots.into_iter();
+            for (ci, win) in clients.into_iter().enumerate() {
                 let active = mi == self.focus_mon && ci == focus;
                 win.set_activated(active);
+                if dialog[ci] {
+                    if let Some(top) = win.toplevel() {
+                        top.with_pending_state(|st| {
+                            st.size = None;
+                            set_tiled(st, false);
+                        });
+                        top.send_pending_configure();
+                    }
+                    if self.space.element_location(&win).is_none() {
+                        self.space.map_element(win, (area.x + area.w / 4, area.y + area.h / 4), false);
+                    }
+                    continue;
+                }
+                let slot = slots.next().unwrap_or(None);
                 let Some(slot) = slot else {
                     // float: client picks its size, stays where it is
                     if let Some(top) = win.toplevel() {
@@ -497,6 +524,7 @@ impl Desktop {
             let (app, title) = self.known.remove(&id).unwrap_or_default();
             self.names.remove(&id);
             self.ruled.remove(&id);
+            self.placed.remove(&id);
             self.tags.forget(id);
             self.emit(Event::close(id, &app, &title));
         }
@@ -894,6 +922,8 @@ impl Desktop {
         let cur = self.mons[mi].cur;
         match a {
             Action::Spawn(cmd) => crate::keys::spawn(&cmd),
+            Action::Open(spec) => return self.open_window(&spec),
+            Action::Win(arg) => return self.win_cmd(&arg),
             Action::Close => {
                 if let Some(w) = self.focused().map(|(_, w)| w.clone()) {
                     self.tmux_kill_for(&w);
@@ -1089,7 +1119,9 @@ impl Desktop {
                         None => "null".into(),
                     };
                     wins.push(format!(
-                        "{{\"ws\":{},\"index\":{ci},\"title\":{},\"geometry\":{geo},\"focused\":{}}}",
+                        "{{\"id\":{},\"app\":{},\"ws\":{},\"index\":{ci},\"title\":{},\"geometry\":{geo},\"focused\":{}}}",
+                        Desktop::win_info(c).0,
+                        json_str(&Desktop::win_info(c).1),
                         wi + 1,
                         json_str(&self.title_of(c)),
                         wi == m.cur && ci == w.focus && mi == self.focus_mon,

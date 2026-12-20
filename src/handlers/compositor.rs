@@ -31,13 +31,17 @@ impl CompositorHandler for Desktop {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
+        crate::components::compositor_drm::kick(self);
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();
             while let Some(parent) = get_parent(&root) {
                 root = parent;
             }
-            if let Some(window) = self.find_window(&root).and_then(|l| self.window_at(l)) {
+            if let Some(window) = self.find_window(&root).and_then(|l| self.window_at(l)).cloned() {
                 window.on_commit();
+                if root == *surface {
+                    self.dialog_commit(&window);
+                }
             }
         };
 

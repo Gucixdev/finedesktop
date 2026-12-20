@@ -218,13 +218,23 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
   (`FD_NOTE`, `FD_TEXT`). A D-Bus front for `notify-send` is not written.
 - **session**: `fd-session lock|logout|suspend|hibernate|reboot|poweroff`. `lock` covers every output with the login panel (`src/components/qlogin.rs`, the look of the C `qlogin`): your name, a `pwd` frame, `wrong!` in red; the password is never drawn and PAM checks it. It does not lock when it could not check a password later (no PAM `login` or `system-auth` file, or `no_new_privs`). There is no `ctl` unlock: if the panel stops answering, switch to a text console (Ctrl+Alt+F3) and run `pkill finedesktop`, which ends the session. `lock = CMD` in the config runs another locker instead.
 - **security**: the socket is 0600; `ctl_deny = spawn quit session` refuses those over ctl. A guard rail, not a sandbox.
+  The ways round it are shut too: `open` and `prefer ROLE COMMAND` count as `spawn`, `win ID close` as `close`, `set` (and `set -s`,
+  which writes the config file) may not touch `ctl_deny`, and with `spawn` denied not `bind exec segment terminal lock enter leave engine`
+  either. Not covered: the menu over `ctl menu` can still start an app, as the menu does for the user.
 - **settings panel** (`Mod+Shift+W` > Ustawienia): tabs down the left (Motyw, Tryb, Uklad okien, Aplikacje, Sesja,
   Powiadomienia, Kosz, System); Right/Enter opens a tab, Left returns. The panel slides in on a spring (`anim.rs`, `fx.rs`).
 
 - **autostart**: every executable file in `~/.config/finedesktop/autostart/` is started once at login, in name order
   (after the `exec =` lines). Not executable = ignored. `fd-autostart list|run`.
 - **window rules**: `rule = APP ws=N name=TEXT` (app id, case-insensitive, trailing `*` = prefix); applied once when the
-  window's app id is known. Example: `rule = firefox ws=2 name=web`.
+  window's app id is known. Example: `rule = firefox ws=2 name=web`. `mon=N` (1-based, as in `ctl state`), `mon=left|right|up|down` (the outermost
+  monitor that way) or `mon=OUTPUT` (e.g. `mon=HDMI-A-1`) also picks the monitor: `rule = firefox mon=2 ws=3`; `mon` alone means that monitor's current workspace.
+- **windows by id (for agents)**: `ctl state json` lists every window with `id`, `app`, `title`, `ws`, `geometry`, `focused`; the same
+  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`.
+- **open a window somewhere**: `ctl open [mon=N|left|right|up|down|OUTPUT] [ws=N] [name=T] [tag=a,b] [app=ID] COMMAND` starts COMMAND and puts
+  its first new window (with app id `ID`, if given; `*` at the end = prefix) where it says, within 10 s; if that place is
+  shown, the focus goes there too. Example: `finedesktop ctl open mon=2 ws=3 name=web firefox`. It wins over restore and
+  rules, only a window that has an app id is placed, and `ctl_deny = spawn` denies `open` as well.
 - **power**: `fd-power` shows battery, charger and profile; `fd-power profile [power-saver|balanced|performance]`
   (needs `powerprofilesctl`). `low_battery = 15` posts one notification and an `on-user power` event (0 = off).
   `idle_lock = 10` locks the screen after that many minutes without keyboard or pointer input, `idle_suspend = 30` suspends the machine (both 0 = never, the default; Settings > General). A long idle suspends without locking first only when `idle_lock` is 0; otherwise the screen is locked before it suspends. Clients that ask not to be idled (`zwp_idle_inhibit_v1`: mpv, Firefox and Chromium playing video) hold the timer off while they run.
