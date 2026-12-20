@@ -145,12 +145,33 @@ A theme is a separate setting from a mode: a theme is how it looks, a mode is ho
   happens on a given screen depends on the driver and the buffer format; not measured here.
 - **Latency**: `tearing = on` (no wait for vblank) and `vrr=on` per output (FreeSync, G-Sync) are in the section above.
   With neither, a frame is shown on the next vblank (vsync).
-- **Power**: `max_fps = N` draws fewer frames; an output with nothing new to show only looks again every 16 ms (or the frame
-  period); `zwp_idle_inhibit_v1` keeps the screen awake while a video plays; `idle_lock` and `idle_suspend` act on idle time.
-- **Not done**: explicit sync (`linux-drm-syncobj`), `wp_presentation` (frame times for clients), `fifo` and `commit_timing`,
-  and a game mode (a fullscreen client gets tearing and no animation). Smithay has the protocols; finedesktop does not use
-  them yet. eBPF has no job here so far: a frame's time goes to the GPU driver and to the wait for vblank, so eBPF could
-  measure it but would not make it shorter.
+- **Power**: `max_fps = N` draws fewer frames; an output with nothing new to show is polled by a timer, every 16 ms for the
+  first half second and every 100 ms after that (about 10 wake-ups a second per screen); `zwp_idle_inhibit_v1` keeps the
+  screen awake while a video plays; `idle_lock` and `idle_suspend` act on idle time.
+- **Hardware**: rendering is GLES only (smithay `renderer_gl`, no software renderer), so a GPU needs OpenGL ES 2.0, EGL and
+  GBM. Without a GPU it needs Mesa's software GL (llvmpipe), which works but uses a lot of CPU (tried in a virtual machine,
+  2026-12-05). The reference machine is a GTX 1050 Ti (NVIDIA 580.196.07), an i7-8700 and 8 GB, with DP and DVI-D screens.
+  Adaptive sync can only work on the DP one. Nothing in this section has been run on that machine yet.
+
+### Todo, by priority
+
+1. **Verify on the real machine** (needs the user's own session, never a test on it): `nvidia-drm.modeset=1`, a Vulkan or
+   EGL client with `linux-dmabuf offered` in the log, `tearing = on` (does the driver accept the async flip, or does it fall
+   back), `vrr=on` on the DP screen, whether a fullscreen client reaches direct scanout. Without this the rest is a guess.
+2. **Event-driven idle**: replace the idle timer (about 10 wake-ups a second per screen, 20 on two screens) with a wait that
+   ends on input, a client commit, the clock minute or a notification, so an idle desktop uses no CPU at all. The biggest gain
+   for old hardware and laptops, and it needs no special hardware to check. Measure wake-ups before and after (`perf` or
+   `powertop`).
+3. **Explicit sync** (`linux-drm-syncobj`): needs NVIDIA 555 or newer (the machine has 580, so it should work); on the
+   proprietary driver it is what makes a GPU client's frame arrive without flicker or a stall. Smithay has the protocol.
+4. **Presentation timing** (`wp_presentation`, then `fifo` and `commit_timing`): clients learn when a frame was shown and can
+   keep an even pace. Smithay has them.
+5. **Game mode**: a fullscreen client gets tearing and no animation, switched on by the window (or a rule), off when it
+   leaves. Builds on 1 and 3.
+6. **A software renderer for old or GPU-less machines** (`renderer_pixman`, off now): a lighter way than llvmpipe, at the price
+   of a second render path to keep working.
+7. **eBPF**: no job here. A frame's time goes to the GPU driver and to the wait for vblank, so eBPF could measure it but
+   would not make it shorter. Revisit only if a measurement shows time lost where a kernel trace can see it.
 
 ## Language
 
