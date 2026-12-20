@@ -122,6 +122,22 @@ impl Desktop {
             }
             InputEvent::PointerMotion { event, .. } => {
                 use smithay::backend::input::PointerMotionEvent;
+                // clients that read raw motion (games, Godot mouse capture) get it whether or not the pointer moves
+                let pointer = self.seat.get_pointer().unwrap();
+                let under = self.surface_under(self.pointer_loc);
+                pointer.relative_motion(
+                    self,
+                    under,
+                    &smithay::input::pointer::RelativeMotionEvent {
+                        delta: event.delta(),
+                        delta_unaccel: event.delta_unaccel(),
+                        time: event.time(),
+                    },
+                );
+                if self.locked_surface().is_some() {
+                    pointer.frame(self);
+                    return;
+                }
                 let pos = self.clamp_to_outputs(self.pointer_loc + event.delta());
                 self.move_pointer(pos, event.time());
                 self.hover_focus();
@@ -235,6 +251,47 @@ impl Desktop {
         let under = self.surface_under(pos);
         pointer.motion(self, under, &MotionEvent { location: pos, serial, time });
         pointer.frame(self);
+        if let Some(s) = pointer.current_focus() {
+            self.activate_lock(&s, &pointer);
+        }
+    }
+
+    /// Lock the pointer to `surface` when it asked for it and has both pointer and keyboard focus.
+    pub fn activate_lock(&mut self, surface: &WlSurface, pointer: &smithay::input::pointer::PointerHandle<Self>) {
+        use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint};
+        let keyboard_has_it = self.seat.get_keyboard().and_then(|k| k.current_focus()).as_ref() == Some(surface);
+        let focused = pointer.current_focus().as_ref() == Some(surface);
+        if !(keyboard_has_it && focused) {
+            return;
+        }
+        with_pointer_constraint::<Self, _, _>(surface, pointer, |c| {
+            if let Some(c) = c
+                && matches!(&*c, PointerConstraint::Locked(_))
+            {
+                c.activate();
+            }
+        });
+    }
+
+    /// The surface the pointer is locked to right now. A lock whose window lost the keyboard
+    /// (alt-tab while a game holds the mouse) is let go here, so the pointer is never stuck.
+    pub fn locked_surface(&mut self) -> Option<WlSurface> {
+        use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint};
+        let pointer = self.seat.get_pointer()?;
+        let s = pointer.current_focus()?;
+        let keyboard_has_it = self.seat.get_keyboard()?.current_focus().as_ref() == Some(&s);
+        with_pointer_constraint::<Self, _, _>(&s, &pointer, |c| {
+            let c = c?;
+            if !(matches!(&*c, PointerConstraint::Locked(_)) && c.is_active()) {
+                return None;
+            }
+            if keyboard_has_it {
+                return Some(());
+            }
+            c.deactivate();
+            None
+        })
+        .map(|()| s)
     }
 }
 

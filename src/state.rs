@@ -112,6 +112,12 @@ pub struct Desktop {
     /// surfaces that asked not to be idled out (a video player, a browser playing video): zwp_idle_inhibit_v1
     pub idle_inhibitors: Vec<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
     pub idle_inhibit_state: smithay::wayland::idle_inhibit::IdleInhibitManagerState,
+    // protocols that games, Godot and Firefox look for; each one only needs its global alive
+    pub viewporter_state: smithay::wayland::viewporter::ViewporterState,
+    pub single_pixel_state: smithay::wayland::single_pixel_buffer::SinglePixelBufferState,
+    pub relative_pointer_state: smithay::wayland::relative_pointer::RelativePointerManagerState,
+    pub pointer_constraints_state: smithay::wayland::pointer_constraints::PointerConstraintsState,
+    pub xdg_activation_state: smithay::wayland::xdg_activation::XdgActivationState,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
@@ -165,6 +171,11 @@ impl Desktop {
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         let xdg_decoration_state = smithay::wayland::shell::xdg::decoration::XdgDecorationState::new::<Self>(&dh);
         let idle_inhibit_state = smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<Self>(&dh);
+        let viewporter_state = smithay::wayland::viewporter::ViewporterState::new::<Self>(&dh);
+        let single_pixel_state = smithay::wayland::single_pixel_buffer::SinglePixelBufferState::new::<Self>(&dh);
+        let relative_pointer_state = smithay::wayland::relative_pointer::RelativePointerManagerState::new::<Self>(&dh);
+        let pointer_constraints_state = smithay::wayland::pointer_constraints::PointerConstraintsState::new::<Self>(&dh);
+        let xdg_activation_state = smithay::wayland::xdg_activation::XdgActivationState::new::<Self>(&dh);
         let layer_shell_state = smithay::wayland::shell::wlr_layer::WlrLayerShellState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let popups = PopupManager::default();
@@ -254,6 +265,11 @@ impl Desktop {
             idle_done: 0,
             idle_inhibitors: Vec::new(),
             idle_inhibit_state,
+            viewporter_state,
+            single_pixel_state,
+            relative_pointer_state,
+            pointer_constraints_state,
+            xdg_activation_state,
             barsup: Default::default(),
             launchsup: Default::default(),
             desksup: Default::default(),

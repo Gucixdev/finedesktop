@@ -44,7 +44,33 @@ impl SeatHandler for Desktop {
     }
 }
 
-impl PointerConstraintsHandler for Desktop {}
+impl PointerConstraintsHandler for Desktop {
+    /// A client that already has the pointer and the keyboard may lock it at once (Godot, games).
+    fn new_constraint(&mut self, surface: &WlSurface, pointer: &smithay::input::pointer::PointerHandle<Self>) {
+        self.activate_lock(surface, pointer);
+    }
+}
+
+impl smithay::wayland::xdg_activation::XdgActivationHandler for Desktop {
+    fn activation_state(&mut self) -> &mut smithay::wayland::xdg_activation::XdgActivationState {
+        &mut self.xdg_activation_state
+    }
+
+    /// A window asks for focus (Firefox opening a link, a launcher). Only a token born from a real
+    /// input serial counts, so a background program cannot take focus by asking.
+    fn request_activation(
+        &mut self,
+        _token: smithay::wayland::xdg_activation::XdgActivationToken,
+        data: smithay::wayland::xdg_activation::XdgActivationTokenData,
+        surface: WlSurface,
+    ) {
+        if data.serial.is_some()
+            && let Some(loc) = self.find_window(&surface)
+        {
+            self.focus_loc(loc);
+        }
+    }
+}
 
 //
 // Wl Data Device
