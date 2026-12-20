@@ -1145,6 +1145,9 @@ impl Desktop {
             kb.change_repeat_info(cfg.kb_repeat_rate, cfg.kb_repeat_delay);
         }
         self.apply_input();
+        if let Some(d) = self.drm.as_mut() {
+            d.set_cursor_size(self.config.cursor_size);
+        }
         self.wallpaper_apply();
         self.mode = None;
         self.widgets.configure(&self.config);

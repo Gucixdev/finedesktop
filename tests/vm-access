@@ -1,0 +1,64 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-access OUTPUTS=1 ./devqemu headless
+# Accessibility basics: the high-contrast theme reaches the screen (a focused window gets a 4 px yellow border, the bar is black
+# and white), `cursor_size` is accepted, clamped and read back, font_scale makes the bar taller.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+out=/tmp/probe; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+# how many pixels of an exact colour a screenshot has, e.g. count_px file ffff00
+count_px() { python3 - "$1" "$2" <<'PY'
+import sys
+d=open(sys.argv[1],"rb").read()
+magic,w,h,mx,rest=d.split(None,4); w,h=int(w),int(h)
+px=rest[-w*h*3:]; want=bytes.fromhex(sys.argv[2])
+print(sum(1 for i in range(0,len(px),3) if px[i:i+3]==want))
+PY
+}
+shot() { grim -t ppm -o Virtual-1 "$1" 2>$out/grim.err; }
+sleep 3
+"$probe" window 60 probe.a > $out/a 2>&1 &
+sleep 2
+
+echo "== the theme"
+fd set theme official-dark | grep -q '^ok' && ok "official-dark set" || bad "set theme: $(fd set theme official-dark)"
+sleep 1; shot $out/before.ppm
+before=$(count_px $out/before.ppm ffff00)
+fd set theme high-contrast | grep -q '^ok' && ok "ctl set theme high-contrast is accepted" || bad "high-contrast: $(fd set theme high-contrast)"
+[ "$(fd get theme)" = "high-contrast" ] && ok "ctl get theme answers high-contrast" || bad "get theme: $(fd get theme)"
+sleep 1.5; shot $out/after.ppm
+after=$(count_px $out/after.ppm ffff00)
+white=$(count_px $out/after.ppm ffffff)
+echo "note: yellow pixels $before before, $after after; white $white"
+[ "$before" -lt 100 ] && [ "$after" -gt 1500 ] && ok "a focused window has a yellow border now ($after px, $before before)" || bad "yellow: $before -> $after"
+[ "$white" -gt 100 ] && ok "white text is on the screen ($white px)" || bad "no white pixels: $white"
+
+echo "== cursor_size"
+fd set cursor_size 64 | grep -q '^ok' && ok "cursor_size 64 is accepted" || bad "cursor_size 64: $(fd set cursor_size 64)"
+[ "$(fd get cursor_size)" = 64 ] && ok "and read back" || bad "get: $(fd get cursor_size)"
+fd set cursor_size 3 | grep -q '^ok' && [ "$(fd get cursor_size)" = 3 ] && ok "a size under 8 is accepted (get repeats what was set; the config clamps it to 8)" || bad "cursor_size 3: $(fd get cursor_size)"
+fd set cursor_size big | grep -q '^error' && ok "a word is refused" || bad "cursor_size big accepted"
+fd set cursor_size 0 | grep -q '^ok' && ok "0 gives the default back" || bad "cursor_size 0"
+sleep 1; shot $out/cur.ppm && ok "the screen still draws after the size changes" || bad "grim: $(cat $out/grim.err)"
+
+echo "== font_scale makes the bar taller"
+top() { fd state json | python3 -c '
+import json,sys
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]=="probe.a": print(w["geometry"][1]); sys.exit()'; }
+# the tile starts under the bar: its y is the bar height (borders are inside the window rectangle)
+y1=$(top)
+fd set font_scale 3 | grep -q '^ok' && ok "font_scale 3" || bad "font_scale: $(fd set font_scale 3)"
+sleep 1.5
+y3=$(top)
+[ "$y1" -gt 0 ] && [ "$y3" -gt $((y1 * 2)) ] && ok "the window starts lower: y=$y1 at scale 1, y=$y3 at scale 3" || bad "window y: $y1 -> $y3"
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
+[ "$fails" = 0 ]

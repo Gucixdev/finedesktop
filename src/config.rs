@@ -200,6 +200,8 @@ pub struct Config {
     pub clock_format: String,
     pub date_format: String,
     pub font_scale: i32,
+    /// pointer size in pixels; 0 = `XCURSOR_SIZE`, else 24
+    pub cursor_size: i32,
     /// `language`: auto (the locale), pl, en, es or ja; the text of the menus, the launcher and the settings
     pub language: String,
     /// `anim_speed`: 0.25..4, 1 = the default springs, 2 = twice as fast
@@ -322,6 +324,7 @@ impl Default for Config {
             clock_format: "%H:%M:%S".into(),
             date_format: "%Y-%m-%d".into(),
             font_scale: 1,
+            cursor_size: 0,
             language: "auto".into(),
             anim_speed: 1.0,
             anim_bounce: 0.5,
@@ -560,6 +563,10 @@ impl Config {
             "bar_interval" => self.bar_interval = n(val)?.clamp(1, 3600) as u64,
             "font" => self.font = expand_home(val),
             "font_scale" => self.font_scale = n(val)?.clamp(1, 4),
+            "cursor_size" => {
+                let v = n(val)?;
+                self.cursor_size = if v == 0 { 0 } else { v.clamp(8, 256) };
+            }
             "language" => {
                 if val != "auto" && crate::i18n::parse(val).is_none() {
                     return Err(format!("language is auto, pl, en, es or ja, not {val:?}"));

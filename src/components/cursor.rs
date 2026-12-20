@@ -24,10 +24,20 @@ pub struct Cursors {
 }
 
 impl Cursors {
-    pub fn new() -> Self {
+    /// `configured` is the `cursor_size` of the config (0 = ask the environment).
+    pub fn new(configured: i32) -> Self {
         let name = std::env::var("XCURSOR_THEME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "default".into());
-        let size = std::env::var("XCURSOR_SIZE").ok().and_then(|s| s.parse().ok()).filter(|n| (8..=256).contains(n)).unwrap_or(24);
+        let size = pick_size(configured, std::env::var("XCURSOR_SIZE").ok().as_deref());
         Cursors { theme: xcursor::CursorTheme::load(&name), size, cache: HashMap::new() }
+    }
+
+    /// `ctl set cursor_size`: the next frame draws the pointer at the new size.
+    pub fn resize(&mut self, configured: i32) {
+        let size = pick_size(configured, std::env::var("XCURSOR_SIZE").ok().as_deref());
+        if size != self.size {
+            self.size = size;
+            self.cache.clear();
+        }
     }
 
     /// The image for a shape, or `None` when the theme has none (draw the built-in arrow then).
@@ -35,6 +45,14 @@ impl Cursors {
         let (theme, size) = (&self.theme, self.size);
         self.cache.entry(icon.name()).or_insert_with(|| load(theme, size, icon)).as_ref()
     }
+}
+
+/// The size in pixels: the config if it is set, else a valid `XCURSOR_SIZE`, else 24.
+fn pick_size(configured: i32, env: Option<&str>) -> u32 {
+    if configured > 0 {
+        return configured.clamp(8, 256) as u32;
+    }
+    env.and_then(|s| s.parse().ok()).filter(|n| (8..=256).contains(n)).unwrap_or(24)
 }
 
 fn load(theme: &xcursor::CursorTheme, size: u32, icon: CursorIcon) -> Option<Shape> {
@@ -69,6 +87,16 @@ mod tests {
     }
 
     #[test]
+    fn the_size_comes_from_the_config_then_the_environment() {
+        assert_eq!(pick_size(48, Some("32")), 48);
+        assert_eq!(pick_size(0, Some("32")), 32);
+        assert_eq!(pick_size(0, Some("1000")), 24);
+        assert_eq!(pick_size(0, Some("x")), 24);
+        assert_eq!(pick_size(0, None), 24);
+        assert_eq!(pick_size(5000, None), 256);
+    }
+
+    #[test]
     fn a_theme_shape_is_found_by_name_and_converted() {
         let dir = std::env::temp_dir().join(format!("fd-cursor-test-{}", std::process::id()));
         let cursors = dir.join("probe/cursors");
@@ -77,7 +105,7 @@ mod tests {
         // SAFETY: no other test reads or writes this variable, and the theme is loaded before any thread is started here
         unsafe { std::env::set_var("XCURSOR_PATH", &dir) };
         unsafe { std::env::set_var("XCURSOR_THEME", "probe") };
-        let mut c = Cursors::new();
+        let mut c = Cursors::new(0);
         let shape = c.get(CursorIcon::Pointer).expect("the shape is in the theme");
         assert_eq!(shape.hot, (1, 0));
         assert!(c.get(CursorIcon::Wait).is_none(), "a shape the theme lacks falls back to the arrow");

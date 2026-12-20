@@ -4,7 +4,7 @@
 
 pub type Rgb = [u8; 3];
 
-const BUILTIN: [(&str, &str); 8] = [
+const BUILTIN: [(&str, &str); 9] = [
     ("dwl", include_str!("../.finedesktop/themes/dwl")),
     ("zen", include_str!("../.finedesktop/themes/zen")),
     ("matrix", include_str!("../.finedesktop/themes/matrix")),
@@ -13,6 +13,7 @@ const BUILTIN: [(&str, &str); 8] = [
     ("steam", include_str!("../.finedesktop/themes/steam")),
     ("official-dark", include_str!("../.finedesktop/themes/official-dark")),
     ("official-light", include_str!("../.finedesktop/themes/official-light")),
+    ("high-contrast", include_str!("../.finedesktop/themes/high-contrast")),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +80,21 @@ pub const COLOR_KEYS: [(&str, &str); 12] = [
     ("border_normal", "Border"),
     ("border_focus", "Ramka aktywnego okna"),
 ];
+
+/// WCAG relative luminance of a colour, 0 (black) to 1 (white).
+pub fn luminance(c: Rgb) -> f64 {
+    let lin = |v: u8| {
+        let s = v as f64 / 255.0;
+        if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+}
+
+/// WCAG contrast ratio of two colours, 1 (the same) to 21 (black on white).
+pub fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let (x, y) = (luminance(a), luminance(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
 
 pub fn hex(c: Rgb) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
@@ -324,6 +340,26 @@ mod tests {
             }
             assert_eq!((t.border, t.gap, t.animations), (back.border, back.gap, back.animations));
         }
+    }
+
+    #[test]
+    fn the_high_contrast_theme_meets_wcag_aaa() {
+        assert!((contrast([0, 0, 0], [255, 255, 255]) - 21.0).abs() < 1e-9);
+        assert!((contrast([255, 255, 255], [255, 255, 255]) - 1.0).abs() < 1e-9);
+        let (_, text) = BUILTIN.iter().find(|(n, _)| *n == "high-contrast").unwrap();
+        let t = Theme::parse("high-contrast", text).unwrap();
+        let c = |k: &str| t.color(k).unwrap_or_else(|| panic!("no {k}"));
+        // text on its ground: 7:1 is the AAA level for normal text
+        for (fg, bg) in [("fg", "bg"), ("dim", "bg"), ("accent", "bg"), ("err", "bg"), ("warn", "bg"), ("bar_fg", "bar_bg"), ("sel_fg", "sel_bg")] {
+            let r = contrast(c(fg), c(bg));
+            assert!(r >= 7.0, "{fg} on {bg} is only {r:.2}:1");
+        }
+        // borders are not text: 3:1 against the ground is the level for interface parts
+        for k in ["border_normal", "border_focus"] {
+            let r = contrast(c(k), c("bg"));
+            assert!(r >= 3.0, "{k} is only {r:.2}:1");
+        }
+        assert!(t.border >= 3 && !t.animations);
     }
 
     #[test]

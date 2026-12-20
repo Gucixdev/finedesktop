@@ -1,0 +1,16 @@
+# high-contrast: white on black with a yellow focus, for low vision. Every text pair is at least 7:1 (WCAG AAA), the focus border 3:1 or more
+bg = #000000
+fg = #ffffff
+dim = #d0d0d0
+accent = #ffff00
+err = #ff6b6b
+warn = #ffd400
+bar_bg = #000000
+bar_fg = #ffffff
+sel_bg = #ffff00
+sel_fg = #000000
+border_normal = #8c8c8c
+border_focus = #ffff00
+border = 4
+gap = 4
+animations = off

@@ -245,7 +245,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
         }
     }).map_err(|e| format!("udev: {e}"))?;
 
-    let mut d = Drm { session, libinput, renderer, drm, gbm, node, formats: render_formats, heads: HashMap::new(), cursor: cursor_buffer(), cursors: super::cursor::Cursors::new(), active: true, _drm_token: token };
+    let mut d = Drm { session, libinput, renderer, drm, gbm, node, formats: render_formats, heads: HashMap::new(), cursor: cursor_buffer(), cursors: super::cursor::Cursors::new(state.config.cursor_size), active: true, _drm_token: token };
     scan(state, &mut d);
     if d.heads.is_empty() {
         return Err("no connected output".into());
@@ -682,6 +682,11 @@ fn presented(mut fb: OutputPresentationFeedback, meta: Option<smithay::backend::
 }
 
 impl Drm {
+    /// `cursor_size` changed in the config.
+    pub fn set_cursor_size(&mut self, configured: i32) {
+        self.cursors.resize(configured);
+    }
+
     /// Can the renderer import this client buffer? (answers `zwp_linux_dmabuf_v1` create requests)
     pub fn import_dmabuf(&mut self, d: &smithay::backend::allocator::dmabuf::Dmabuf) -> bool {
         use smithay::backend::renderer::ImportDma;

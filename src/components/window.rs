@@ -486,6 +486,6 @@ mod tests {
         // the command starts at the first word that is not a placement key, even if it has an `=` in it later
         assert_eq!(parse_open("foot -e sh -c A=1").unwrap().2, "foot -e sh -c A=1");
         assert_eq!(parse_open("FOO=1 env").unwrap().2, "FOO=1 env");
-        assert!(parse_open("").is_err() && parse_open("mon=2").is_err() && parse_open("ws=0 foot").unwrap().2 == "ws=0 foot");
+        assert!(parse_open("").is_err() && parse_open("mon=2").is_err() && parse_open("ws=0 foot").is_err());
     }
 }

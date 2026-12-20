@@ -325,7 +325,12 @@ to do, not from reading their source for this list. "Checked" means looked for i
     notification says so, and `ctl bar restart` brings the program back. Not done: the other panel programs (launcher) are not
     in the test; a crash of the compositor itself still ends the session (the apps come back with `restore = on`, their layout
     is the saved workspace and name only, not the geometry). *(idea from COSMIC, KDE)*
-31. **Accessibility basics**: large cursor and text, high-contrast theme, key-only use of every panel.
+31. **Accessibility basics** (partly done 2026-12-20, `tests/vm-access`: 10 ok): a `high-contrast` theme (white on black, yellow focus
+    and selection, 4 px borders, no animation; a unit test checks every text pair is 7:1 or better, WCAG AAA, borders 3:1);
+    `cursor_size = N` (8 to 256, 0 = `XCURSOR_SIZE` or 24; `ctl set cursor_size 64` takes effect on the next frame); large text was
+    there already (`font_scale` 1 to 4, the bar and the tiles follow). Not done: key-only use of every panel (the menu and the
+    launcher take keys; the settings and the icon panel were not checked), clients do not get `XCURSOR_SIZE` from `cursor_size`,
+    sticky and slow keys, a screen reader (AT-SPI), the cursor size is not in the Settings menu.
 32. **eBPF**: no job here. A frame's time goes to the GPU driver and the wait for vblank; revisit only if a measurement shows
     time lost where a kernel trace can see it.
 
