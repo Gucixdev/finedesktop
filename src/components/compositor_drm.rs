@@ -612,7 +612,12 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
                     w.take_presentation_feedback(&mut fb, |_, _| Some(output.clone()), |_, _| Pres::Vsync);
                 }
                 match head.compositor.queue_frame(Some(fb)) {
-                    Ok(()) => head.queued = true,
+                    Ok(()) => {
+                        head.queued = true;
+                        // one line, once: how long the desktop took from its own start to a first frame on a screen
+                        static FIRST: std::sync::Once = std::sync::Once::new();
+                        FIRST.call_once(|| tracing::info!("first frame queued {} ms after start", state.start_time.elapsed().as_millis()));
+                    }
                     Err(e) => {
                         tracing::warn!("queue_frame: {e}");
                         failed = true;

@@ -286,9 +286,13 @@ to do, not from reading their source for this list. "Checked" means looked for i
     lock screen are not reported; a frame that `queue_frame` refuses leaves its feedback unanswered.
 22. **Direct scanout and an overlay plane for fullscreen clients**; game mode (tearing, no animation, switched by window or rule).
 23. **Triple buffering when a frame is late** (only then, so latency stays low). *(idea from GNOME Mutter)*
-24. **Memory**: count the bytes of a running desktop with 2 screens and 10 windows (RSS, per-surface buffers), release buffers
-    of windows that are hidden on another workspace, cap glyph and icon caches.
-25. **Start-up time**: measure from login to the first frame; load fonts and panels lazily.
+24. **Memory** (measured 2026-12-20 in the VM, `tests/vm-memory`, 2 screens of 1280x720, debug build): 84 MB RSS (64 MB PSS) with
+    no window, 108 MB with 10 small windows (about 2.4 MB a window, each a 300x200 buffer and its texture), and 14 rounds of
+    opening and closing 10 windows end 19 MB higher than the first round, flat from round 9 on (the allocator keeping what it freed,
+    not a leak: the test fails if rounds 11 to 14 grow). Not done: the same in a release build and with real clients (a browser
+    window is tens of MB of buffers), releasing the buffers of windows hidden on another workspace, a cap on the glyph and icon caches.
+25. **Start-up time**: the log now says `first frame queued N ms after start` (0.8 to 1.5 s in the VM, debug build, software GL; the test
+    allows 5 s). Not done: from login (the session, the login panel, the bar program), fonts and panels loaded lazily, a release build.
 26. **A software renderer for machines without a GPU** (`renderer_pixman`, off now): lighter than llvmpipe, a second render
     path to keep working.
 

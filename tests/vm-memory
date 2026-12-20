@@ -1,0 +1,41 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-memory OUTPUTS=2 ./devqemu headless
+# Memory and start-up of the desktop: RSS with no window, with 10 windows, and after three rounds of opening and closing 10 windows
+# (a leak shows as growth from round to round). Prints the numbers as "note:" lines so a change can be compared with the one before.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+rss() { awk '/^VmRSS:/ {print $2}' /proc/$FD_PID/status; }
+pss() { awk '/^Pss:/ {print $2}' /proc/$FD_PID/smaps_rollup; }
+nwin() { fd state json | python3 -c 'import json,sys; print(sum(len(m["windows"]) for m in json.load(sys.stdin)["monitors"]))'; }
+pids=()
+open10() { pids=(); for i in $(seq 10); do "$probe" window 120 probe.m$i > /dev/null 2>&1 & pids+=($!); sleep 0.15; done
+           for _ in $(seq 100); do [ "$(nwin)" -ge 10 ] && return; sleep 0.1; done; }
+close10() { kill "${pids[@]}" 2>/dev/null; wait "${pids[@]}" 2>/dev/null
+            for _ in $(seq 100); do [ "$(nwin)" = 0 ] && break; sleep 0.1; done; sleep 1; }
+
+grep -o 'first frame queued [0-9]* ms after start' "$FD_LOG" | head -1 | sed 's/^/note: /'
+ms=$(sed -n 's/.*first frame queued \([0-9]*\) ms after start.*/\1/p' "$FD_LOG" | head -1)
+[ -n "$ms" ] && [ "$ms" -lt 5000 ] && ok "a first frame within 5 s of the start ($ms ms)" || bad "first frame: '$ms' ms"
+
+sleep 2
+base=$(rss); echo "note: no window: RSS $base kB, PSS $(pss) kB"
+[ "$base" -lt 400000 ] && ok "RSS with no window is under 400 MB ($((base / 1024)) MB)" || bad "RSS $base kB"
+open10; echo "note: $(nwin) windows: RSS $(rss) kB, PSS $(pss) kB"
+[ "$(nwin)" -ge 10 ] && ok "10 windows are open" || bad "windows: $(nwin)"
+close10; r1=$(rss); echo "note: round 1 closed: RSS $r1 kB"
+# the allocator keeps what it freed and grows in steps for the first ~9 rounds (measured: 107 MB after round 1, 126 MB from round 9 on);
+# a leak would not stop, so the last four rounds must not grow, and the total must stay bounded
+for n in $(seq 2 14); do open10; close10; r=$(rss); echo "note: round $n closed: RSS $r kB"; [ "$n" = 10 ] && r10=$r; done
+r14=$r
+[ $((r14 - r10)) -lt 3000 ] && ok "rounds 11 to 14 do not grow: $((r14 - r10)) kB (limit 3000)" || bad "growth after round 10: $((r14 - r10)) kB, a leak"
+[ $((r14 - r1)) -lt 40000 ] && ok "all 14 rounds together grew $((r14 - r1)) kB (limit 40000)" || bad "growth $((r14 - r1)) kB"
+[ "$(nwin)" = 0 ] && ok "all windows are gone after the rounds" || bad "left: $(nwin)"
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]
