@@ -100,7 +100,11 @@ Desktop icons: `desktop_icons = on` (Settings > General, off by default) shows t
 
 The tile and grid layouts cut a column into whole pixels at the nearest edges (`cut` in `engine/src/layout_engine.rs`). `julia/run` holds that to the optimum found by JuMP + HiGHS (devframework's `Opt.layout`) over 932 height x window-count cases: it was worse than the optimum in 547 of them, by up to 1.5 px, before the nearest-edge rule, and is optimal in all 932 now. `lean4/` proves the rule for every size (edges from 0 to the total, never backwards, no whole pixel nearer) and `lean4/run` diffs the Rust against the Lean model.
 Built-in bar items: `cpu gpu ram vram swap` (numbers), `cpu-graph gpu-graph ram-graph vram-graph swap-graph` (percentage plus the last 30 samples as a mini graph), `disk` (free space) and `disk-bar` (used, as a bar) of the filesystem named by `disk = PATH`, `disks` (every real disk: name, used %, fill bar; a device mounted several times counts once) and `stats` = `cpu-graph gpu-graph ram-graph vram-graph swap-graph disks` in one word (`bar_right = stats clock`). Every percentage and graph column is normal below 60%, the theme's `warn` (yellow, theme key `warn = #rrggbb`) from 60% and `err` (red, theme key `err = #rrggbb`; the old name `urgent` still reads) from 90%. Code: `src/components/stats.rs`.
-Menu: Aplikacje lists Flatpak, Natywne, Terminal (apps with `Terminal=true`), Gry, Skrypty (`<config dir>/scripts/`) and AppImage (executable `*.AppImage` in ~/Applications, ~/AppImages, ~/.local/share/AppImage, ~/.local/bin, ~/Downloads, two folders deep). Ustawienia > Czcionki picks the global font (`font =`, a `.bdf`/`.psf` from `<config dir>/fonts/` or ~/.local/share/fonts) and the scale; foot's `font=` follows only when fontconfig resolves the file.
+Idle: an output with nothing to show is looked at every 16 ms for half a second, then every 100 ms; input and client commits draw at once (`kick` in `src/components/compositor_drm.rs`). Before this an idle desktop used about 2% of a core and 190 wakeups a second. `idle_wait` is modelled in Lean (`lean4/Finedesktop/Pace.lean`: never under 16 ms, never speeds up as the screen stays still, at most `max(idle poll, 100 ms)`), and `lean4/run` diffs the Rust against the model.
+
+Popups: a window with a parent (`xdg_toplevel.set_parent`: Godot, Firefox and GTK dialogs) or one that cannot be resized floats centred over its parent and takes no tile; while it has the focus the layout keeps showing the parent. Drop-down lists and menus (`xdg_popup`) grab the keyboard and the pointer, a click outside closes them (`src/handlers/xdg_shell.rs`, `src/components/window.rs`). There is no XWayland: X11-only programs do not start.
+
+Menu: Aplikacje lists Flatpak, Natywne, Terminal (apps with `Terminal=true`), Gry, Skrypty (`<config dir>/scripts/`) and AppImage (executable `*.AppImage` in ~/Applications, ~/AppImages, ~/.local/share/AppImage, ~/.local/bin, ~/Downloads, two folders deep). Packages is its own category next to Apps (root: Apps, Packages, Clipboard, Calculator, Power, Settings; `ctl menu open packages`): the installed packages of every package manager found, a section each: pacman, dpkg (apt), rpm (dnf), xbps, apk (`src/components/pkgs.rs`); Enter on a package shows its description in the terminal. Ustawienia > Czcionki picks the global font (`font =`, a `.bdf`/`.psf` from `<config dir>/fonts/` or ~/.local/share/fonts) and the scale; foot's `font=` follows only when fontconfig resolves the file.
 
 Settings are grouped: Wyglad, Wejscie, Sprzet, System (`ctl menu open look|input|hardware|system` or by panel id; the breadcrumb shows the group). Typing in Ustawienia or in a group searches every panel (title "Szukaj"), so `Przyspieszenie` finds the mouse option from anywhere. Options with a fixed set of values (acceleration profile, bar position, screen mode and placement) are dropdowns: the row reads `Label: [value v]`, Enter opens the list ("Wybierz"), Enter on a value saves it. System also has Aktualizacje (`ctl menu open update`: check and upgrade through xbps/pacman/apt/dnf/zypper/apk, Flatpak, rustup, each in a terminal) and Czyszczenie dysku (`cleaner`: lists what would go, asks once).
 Ustawienia (`ctl menu open settings`, ids `general`, `themes`, `fonts`, `bar`, `input`, `screens`, `create_theme`, `theme-import`):
@@ -128,6 +132,25 @@ A theme is a separate setting from a mode: a theme is how it looks, a mode is ho
   the real rate is the refresh divided by a whole number; with `vrr=on` it follows the draw time. `vrr=on` is only tried when the
   connector reports adaptive sync, else it is logged and ignored. Neither is verified on real hardware yet. Both, and tearing, are in
   Ustawienia > Ekrany > zaawansowane.
+
+## GPU clients, games and low use of resources
+
+- **linux-dmabuf** (`src/handlers/dmabuf.rs`): Vulkan and EGL clients hand their buffers over without a copy through
+  `zwp_linux_dmabuf_v1`, on the DRM session (with feedback for the GPU's render node) and in the nested window. A commit
+  waits until its dmabuf can be read (implicit sync), so a half-drawn frame is not shown. The log says
+  `linux-dmabuf offered`; if the GPU has no DRM node it says the global is not offered. Not verified with a real GPU client
+  on real hardware yet.
+- **Direct scanout**: frames are drawn with smithay's `FrameFlags::DEFAULT`, which allows the primary, overlay and cursor
+  planes. A fullscreen client whose buffer the display can take is then shown without being composed again. Whether it
+  happens on a given screen depends on the driver and the buffer format; not measured here.
+- **Latency**: `tearing = on` (no wait for vblank) and `vrr=on` per output (FreeSync, G-Sync) are in the section above.
+  With neither, a frame is shown on the next vblank (vsync).
+- **Power**: `max_fps = N` draws fewer frames; an output with nothing new to show only looks again every 16 ms (or the frame
+  period); `zwp_idle_inhibit_v1` keeps the screen awake while a video plays; `idle_lock` and `idle_suspend` act on idle time.
+- **Not done**: explicit sync (`linux-drm-syncobj`), `wp_presentation` (frame times for clients), `fifo` and `commit_timing`,
+  and a game mode (a fullscreen client gets tearing and no animation). Smithay has the protocols; finedesktop does not use
+  them yet. eBPF has no job here so far: a frame's time goes to the GPU driver and to the wait for vblank, so eBPF could
+  measure it but would not make it shorter.
 
 ## Language
 
