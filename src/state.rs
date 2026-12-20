@@ -121,6 +121,8 @@ pub struct Desktop {
     pub cursor_shape_state: smithay::wayland::cursor_shape::CursorShapeManagerState,
     /// what the client under the pointer asked the cursor to look like (cursor-shape, wl_pointer.set_cursor)
     pub cursor_status: smithay::input::pointer::CursorImageStatus,
+    /// keys were typed since the pointer last moved (`hide_cursor_typing`)
+    pub cursor_typing: bool,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
@@ -276,6 +278,7 @@ impl Desktop {
             xdg_activation_state,
             cursor_shape_state,
             cursor_status: smithay::input::pointer::CursorImageStatus::default_named(),
+            cursor_typing: false,
             barsup: Default::default(),
             launchsup: Default::default(),
             desksup: Default::default(),

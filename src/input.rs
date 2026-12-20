@@ -69,6 +69,9 @@ impl Desktop {
         }
         match event {
             InputEvent::Keyboard { event, .. } => {
+                if event.state() == KeyState::Pressed {
+                    self.cursor_typing = true;
+                }
                 let serial = SERIAL_COUNTER.next_serial();
                 let time = Event::time(&event);
 
@@ -245,6 +248,7 @@ impl Desktop {
     }
 
     pub fn move_pointer(&mut self, pos: smithay::utils::Point<f64, smithay::utils::Logical>, time: smithay::backend::input::InputTime) {
+        self.cursor_typing = false;
         self.pointer_loc = pos;
         let serial = SERIAL_COUNTER.next_serial();
         let pointer = self.seat.get_pointer().unwrap();

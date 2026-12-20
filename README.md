@@ -175,9 +175,11 @@ to do, not from reading their source for this list. "Checked" means looked for i
    after the layout moves a window under a pointer that does not move (before, the window learned of it at the next movement).
 4. ~~`ctl menu` starts a program with `ctl_deny = spawn`~~ **done** (unit test): with `spawn` denied `menu` may look, open and
    close, not `pick`, `key`, `type` or `tab`.
-5. **Client cursors**, half done: `wp_cursor_shape_manager_v1` is offered, `cursor_image` keeps what the client asked, a client
-   that hides the cursor or draws its own (a surface with a hotspot) is honoured. Left: the shape is still drawn as the one
-   built-in arrow, so XCursor themes (hand, text bar, resize arrows) and hiding the cursor while typing are open.
+5. ~~Client cursors~~ **done**: `wp_cursor_shape_manager_v1` is offered, `cursor_image` keeps what the client asked, and the
+   shape is drawn from the XCursor theme (`XCURSOR_THEME`, `XCURSOR_SIZE`; the built-in arrow when the theme lacks it). A client
+   that hides the cursor or draws its own (a surface with a hotspot) is honoured. `hide_cursor_typing` (on by default) hides the
+   pointer while keys are typed. Seen in the VM: the theme's arrow on screen; the hand, text bar and resize shapes are loaded
+   by the same code (unit test with a made XCursor file) but not looked at one by one.
 
 **P1 - what other desktops have and programs expect** (all checked: absent from the source)
 6. **XWayland** (smithay `xwayland` + an XWM): Steam, Wine, most games, old toolkits. The largest single gap.

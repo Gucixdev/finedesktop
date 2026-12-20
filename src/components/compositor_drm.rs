@@ -80,6 +80,7 @@ pub struct Drm {
     drm: DrmDevice,
     heads: HashMap<crtc::Handle, Head>,
     cursor: MemoryRenderBuffer,
+    cursors: super::cursor::Cursors,
     active: bool,
     _drm_token: RegistrationToken,
 }
@@ -288,7 +289,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
     let _ = UdevBackend::new(&seat)?;
 
     let crtcs: Vec<_> = heads.keys().copied().collect();
-    state.drm = Some(Drm { session, libinput, renderer, drm, heads, cursor: cursor_buffer(), active: true, _drm_token: token });
+    state.drm = Some(Drm { session, libinput, renderer, drm, heads, cursor: cursor_buffer(), cursors: super::cursor::Cursors::new(), active: true, _drm_token: token });
     for c in crtcs {
         render(state, c);
     }
@@ -407,7 +408,19 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
                     render_elements_from_surface_tree::<_, Elem>(&mut d.renderer, surface, at.to_i32_round(), 1.0, 1.0, Kind::Cursor),
                 );
             }
-            // a shape by name (cursor-shape), or the default: the built-in arrow
+            // hidden while typing (`hide_cursor_typing`), back with the next movement
+            _ if state.cursor_typing && state.config.hide_cursor_typing => {}
+            // a shape by name (cursor-shape): from the XCursor theme, moved by the hotspot of the image
+            CursorImageStatus::Named(icon) if d.cursors.get(*icon).is_some() => {
+                let shape = d.cursors.get(*icon).expect("checked above");
+                let at = at - smithay::utils::Point::<f64, smithay::utils::Physical>::from((shape.hot.0 as f64, shape.hot.1 as f64));
+                if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
+                    &mut d.renderer, at, &shape.buffer, None, None, None, Kind::Cursor,
+                ) {
+                    elements.push(e.into());
+                }
+            }
+            // no such shape in the theme, or the default: the built-in arrow
             _ => {
                 if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
                     &mut d.renderer, at, &d.cursor, None, None, None, Kind::Cursor,

@@ -111,6 +111,8 @@ fd open mon=left "$probe cursor 6 probe.cursor > $out/cursor" >/dev/null
 p=$(wait_win probe.cursor); set -- $p
 abs 8000 8000
 wait_line cursor 'cursor shape requested' && ok "a client can ask for a cursor shape" || bad "the client could not ask for a cursor shape: $(cat $out/cursor | tail -2)"
+# the screenshot of the screen with the pointer over the window shows the "pointer" (hand) shape of the theme: look at it with the eyes
+touch "$FD_REPO/.devqemu/shot-now"; for _ in $(seq 60); do [ -e "$FD_REPO/.devqemu/shot-done" ] && break; sleep 0.2; done
 fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
 
 dump=; echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
