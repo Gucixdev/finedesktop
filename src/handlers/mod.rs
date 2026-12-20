@@ -3,6 +3,7 @@ mod dmabuf;
 pub use dmabuf::hook_surface;
 mod layer_shell;
 mod xdg_shell;
+mod xwayland;
 
 use crate::Desktop;
 

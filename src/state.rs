@@ -123,6 +123,11 @@ pub struct Desktop {
     pub cursor_status: smithay::input::pointer::CursorImageStatus,
     /// keys were typed since the pointer last moved (`hide_cursor_typing`)
     pub cursor_typing: bool,
+    /// X11 programs (components/xwayland.rs): its window manager once the server is ready, the `DISPLAY` it listens on
+    pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
+    pub xwm: Option<smithay::xwayland::X11Wm>,
+    /// X11 windows that no workspace owns (menus, tooltips: override-redirect), drawn where they put themselves
+    pub x11_free: Vec<smithay::desktop::Window>,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
@@ -181,6 +186,7 @@ impl Desktop {
         let relative_pointer_state = smithay::wayland::relative_pointer::RelativePointerManagerState::new::<Self>(&dh);
         let pointer_constraints_state = smithay::wayland::pointer_constraints::PointerConstraintsState::new::<Self>(&dh);
         let xdg_activation_state = smithay::wayland::xdg_activation::XdgActivationState::new::<Self>(&dh);
+        let xwayland_shell_state = smithay::wayland::xwayland_shell::XWaylandShellState::new::<Self>(&dh);
         let cursor_shape_state = smithay::wayland::cursor_shape::CursorShapeManagerState::new::<Self>(&dh);
         let layer_shell_state = smithay::wayland::shell::wlr_layer::WlrLayerShellState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
@@ -279,6 +285,9 @@ impl Desktop {
             cursor_shape_state,
             cursor_status: smithay::input::pointer::CursorImageStatus::default_named(),
             cursor_typing: false,
+            xwayland_shell_state,
+            xwm: None,
+            x11_free: Vec::new(),
             barsup: Default::default(),
             launchsup: Default::default(),
             desksup: Default::default(),
@@ -402,7 +411,7 @@ impl Desktop {
     pub fn find_window(&self, surface: &WlSurface) -> Option<Loc> {
         for (mi, m) in self.mons.iter().enumerate() {
             for (wi, w) in m.ws.iter().enumerate() {
-                if let Some(ci) = w.clients.iter().position(|c| c.toplevel().is_some_and(|t| t.wl_surface() == surface)) {
+                if let Some(ci) = w.clients.iter().position(|c| crate::components::window::surface_of(c).as_ref() == Some(surface)) {
                     return Some((mi, wi, ci));
                 }
             }
@@ -493,14 +502,9 @@ impl Desktop {
                 let active = mi == self.focus_mon && ci == focus;
                 win.set_activated(active);
                 if dialog[ci] {
-                    if let Some(top) = win.toplevel() {
-                        top.with_pending_state(|st| {
-                            st.size = None;
-                            set_tiled(st, false);
-                        });
-                        top.send_pending_configure();
-                    }
+                    crate::components::window::arrange(&win, None, false);
                     if self.space.element_location(&win).is_none() {
+                        self.place_x11(&win, (area.x + area.w / 4, area.y + area.h / 4));
                         self.space.map_element(win, (area.x + area.w / 4, area.y + area.h / 4), false);
                     }
                     continue;
@@ -508,15 +512,10 @@ impl Desktop {
                 let slot = slots.next().unwrap_or(None);
                 let Some(slot) = slot else {
                     // float: client picks its size, stays where it is
-                    if let Some(top) = win.toplevel() {
-                        top.with_pending_state(|st| {
-                            st.size = None;
-                            set_tiled(st, false);
-                        });
-                        top.send_pending_configure();
-                    }
+                    crate::components::window::arrange(&win, None, false);
                     if self.space.element_location(&win).is_none() {
                         let (ax, ay) = (area.x + 40 + 24 * ci as i32, area.y + 40 + 24 * ci as i32);
+                        self.place_x11(&win, (ax, ay));
                         self.space.map_element(win, (ax, ay), false);
                     }
                     continue;
@@ -525,14 +524,11 @@ impl Desktop {
                     self.space.unmap_elem(&win);
                     continue;
                 }
-                if let Some(top) = win.toplevel() {
-                    let size = (slot.rect.w, slot.rect.h).into();
-                    top.with_pending_state(|st| {
-                        st.size = Some(size);
-                        set_tiled(st, true);
-                    });
-                    top.send_pending_configure();
-                }
+                crate::components::window::arrange(
+                    &win,
+                    Some(smithay::utils::Rectangle::new((slot.rect.x, slot.rect.y).into(), (slot.rect.w, slot.rect.h).into())),
+                    true,
+                );
                 if self.space.element_location(&win) != Some((slot.rect.x, slot.rect.y).into()) {
                     self.space.map_element(win, (slot.rect.x, slot.rect.y), false);
                 }
@@ -585,12 +581,19 @@ impl Desktop {
         if self.layer_focus.as_ref().is_some_and(|s| !smithay::reexports::wayland_server::Resource::is_alive(s)) {
             self.layer_focus = None;
         }
-        let surf = self.layer_focus.clone().or_else(|| self.focused().and_then(|(_, w)| w.toplevel().map(|t| t.wl_surface().clone())));
+        let surf = self.layer_focus.clone().or_else(|| self.focused().and_then(|(_, w)| crate::components::window::surface_of(w)));
         // a window that appears behind the login panel gets nothing typed
         let locked = self.login.is_some();
         let surf = surf.filter(|_| !locked);
-        if let Some(w) = self.focused().map(|(_, w)| w.clone()) {
-            self.space.raise_element(&w, false);
+        let focused = self.focused().map(|(_, w)| w.clone());
+        if let Some(w) = &focused {
+            self.space.raise_element(w, false);
+        }
+        // X11 programs are told who is active (_NET_ACTIVE_WINDOW); the keyboard itself goes through the surface below
+        for c in self.mons.iter().flat_map(|m| m.ws.iter().flat_map(|w| w.clients.iter())) {
+            if let Some(x) = c.x11_surface() {
+                let _ = x.set_activated(!locked && self.layer_focus.is_none() && focused.as_ref() == Some(c));
+            }
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         if let Some(kb) = self.seat.get_keyboard() {
@@ -763,7 +766,7 @@ impl Desktop {
         let hit = self
             .space
             .element_under(pos)
-            .and_then(|(w, _)| w.toplevel().map(|t| t.wl_surface().clone()))
+            .and_then(|(w, _)| crate::components::window::surface_of(&w))
             .and_then(|s| self.find_window(&s));
         match hit {
             Some(loc) => {
@@ -816,6 +819,13 @@ impl Desktop {
 
     /// (id, app_id, title) of a toplevel, for events and the bar.
     pub fn win_info(w: &Window) -> (u32, String, String) {
+        // an X11 window has its own id from the first moment (its surface comes later); its class is what an app id is
+        if let Some(x) = w.x11_surface() {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            ("x11", x.window_id()).hash(&mut h);
+            return ((h.finish() % 1_000_000) as u32 + 1, x.class(), x.title());
+        }
         let Some(t) = w.toplevel() else { return (0, String::new(), String::new()) };
         // protocol ids repeat between clients (each has its own numbering): hash the full object id
         let id = {
@@ -831,6 +841,13 @@ impl Desktop {
                 .unwrap_or_default()
         });
         (id, app, title)
+    }
+
+    /// An X11 window is told its place before it is mapped there; an xdg window needs nothing (it learns its size).
+    fn place_x11(&self, win: &Window, loc: (i32, i32)) {
+        if let Some(x) = win.x11_surface() {
+            let _ = x.configure(smithay::utils::Rectangle::new(loc.into(), x.geometry().size));
+        }
     }
 
     pub fn add_window(&mut self, win: Window) {
@@ -958,9 +975,7 @@ impl Desktop {
             Action::Close => {
                 if let Some(w) = self.focused().map(|(_, w)| w.clone()) {
                     self.tmux_kill_for(&w);
-                    if let Some(t) = w.toplevel() {
-                        t.send_close();
-                    }
+                    crate::components::window::close(&w);
                 }
             }
             Action::Quit => self.loop_signal.stop(),
@@ -1124,7 +1139,7 @@ impl Desktop {
 
     /// Human and machine readable snapshot, used by `finedesktop ctl state` and the tests.
     fn title_of(&self, c: &Window) -> String {
-        c.toplevel()
+        c.x11_surface().map(|x| x.title()).or_else(|| c.toplevel()
             .map(|t| {
                 smithay::wayland::compositor::with_states(t.wl_surface(), |s| {
                     s.data_map
@@ -1132,7 +1147,7 @@ impl Desktop {
                         .and_then(|d| d.lock().ok().and_then(|d| d.title.clone()))
                         .unwrap_or_default()
                 })
-            })
+            }))
             .unwrap_or_default()
     }
 
@@ -1189,14 +1204,7 @@ impl Desktop {
             );
             for (wi, w) in m.ws.iter().enumerate() {
                 for (ci, c) in w.clients.iter().enumerate() {
-                    let title = c.toplevel().map(|t| {
-                        smithay::wayland::compositor::with_states(t.wl_surface(), |s| {
-                            s.data_map
-                                .get::<smithay::wayland::shell::xdg::XdgToplevelSurfaceData>()
-                                .and_then(|d| d.lock().ok().and_then(|d| d.title.clone()))
-                                .unwrap_or_default()
-                        })
-                    });
+                    let title = Some(self.title_of(c));
                     let geo = self.space.element_geometry(c);
                     out += &format!(
                         "  ws{} #{ci}{} {:?} {}\n",
@@ -1214,7 +1222,7 @@ impl Desktop {
 
 /// Tiled windows get the Tiled* states so clients stop snapping to their own size increments
 /// (foot's cell grid) and drop shadows/rounded corners.
-fn set_tiled(st: &mut smithay::wayland::shell::xdg::ToplevelState, on: bool) {
+pub fn set_tiled(st: &mut smithay::wayland::shell::xdg::ToplevelState, on: bool) {
     use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::*;
     for s in [TiledLeft, TiledRight, TiledTop, TiledBottom] {
         if on {

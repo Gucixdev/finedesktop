@@ -3691,6 +3691,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "x11probe"
+version = "0.1.0"
+dependencies = [
+ "x11rb",
+]
+
+[[package]]
 name = "x11rb"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

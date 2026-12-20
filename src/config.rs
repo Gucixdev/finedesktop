@@ -211,6 +211,8 @@ pub struct Config {
     pub tap_to_click: bool,
     /// `hide_cursor_typing`: the pointer disappears while keys are typed and comes back with the next movement
     pub hide_cursor_typing: bool,
+    /// `xwayland = on|off`: run an X server for X11 programs (Steam, Wine, old toolkits)
+    pub xwayland: bool,
     /// `accel_profile = flat|adaptive`, `left_handed`, `middle_emulation`, `disable_while_typing`: libinput, every device that has them
     pub accel_flat: bool,
     pub left_handed: bool,
@@ -303,6 +305,7 @@ impl Default for Config {
             natural_scroll: false,
             tap_to_click: false,
             hide_cursor_typing: true,
+            xwayland: true,
             accel_flat: false,
             left_handed: false,
             middle_emulation: false,
@@ -533,6 +536,7 @@ impl Config {
             "pointer_speed" => self.pointer_speed = f(val)?.clamp(-1.0, 1.0),
             "natural_scroll" => self.natural_scroll = matches!(val, "on" | "true" | "yes" | "1"),
             "tap_to_click" => self.tap_to_click = matches!(val, "on" | "true" | "yes" | "1"),
+            "xwayland" => self.xwayland = matches!(val, "on" | "true" | "yes" | "1"),
             "hide_cursor_typing" => self.hide_cursor_typing = matches!(val, "on" | "true" | "yes" | "1"),
             "accel_profile" => self.accel_flat = match val { "flat" => true, "adaptive" => false, _ => return Err("accel_profile is flat or adaptive".into()) },
             "left_handed" => self.left_handed = matches!(val, "on" | "true" | "yes" | "1"),

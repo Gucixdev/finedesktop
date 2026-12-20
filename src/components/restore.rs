@@ -191,8 +191,8 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 
 impl Desktop {
     fn client_pid(&self, w: &smithay::desktop::Window) -> Option<i32> {
-        let t = w.toplevel()?;
-        let client = smithay::reexports::wayland_server::Resource::client(t.wl_surface())?;
+        let surface = crate::components::window::surface_of(w)?;
+        let client = smithay::reexports::wayland_server::Resource::client(&surface)?;
         client.get_credentials(&self.display_handle).ok().map(|c| c.pid)
     }
 

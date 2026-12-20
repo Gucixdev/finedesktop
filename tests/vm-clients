@@ -3,6 +3,8 @@
 # Real Wayland clients (tests/wlprobe) against two virtual monitors: a dialog and a popup on the second screen, the pointer
 # lock with real input from qemu, the cursor shape, the protocols on offer. Exit 0 when every check held.
 fails=0
+# the desktop log goes to the host as well, so a hang or a crash can be read afterwards
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
 ok() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; fails=$((fails+1)); [ -n "$dump" ] && { echo "--- $dump:"; sed "s/^/    /" "$out/$dump" 2>/dev/null | tail -15; }; }
 fd() { "$FD" ctl "$@"; }
@@ -26,7 +28,7 @@ import json,sys
 want=sys.argv[1]
 for m in json.load(sys.stdin)["monitors"]:
     for w in m["windows"]:
-        if w["app"]==want and w["geometry"]:
+        if w["app"]==want and w["geometry"] and w["geometry"][2]>0 and w["geometry"][3]>0:
             print(m["index"], w["id"], *w["geometry"]); sys.exit()' "$1"; }
 mon_geo() { fd state json | python3 -c '
 import json,sys
@@ -115,6 +117,22 @@ wait_line cursor 'cursor shape requested' && ok "a client can ask for a cursor s
 touch "$FD_REPO/.devqemu/shot-now"; for _ in $(seq 60); do [ -e "$FD_REPO/.devqemu/shot-done" ] && break; sleep 0.2; done
 fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
 
+echo "== an X11 program (XWayland): a window, a dialog transient for it, closing"; dump=x11
+x11=$FD_REPO/target/debug/x11probe
+sleep 1
+fd open mon=right "$x11 x11probe dialog 12 > $out/x11" >/dev/null
+p=$(wait_win x11probe); set -- $p
+if [ -n "$p" ]; then
+  [ "$1" = 1 ] && ok "the X11 window opened on monitor 2 (${5}x${6})" || bad "the X11 window is on monitor '$1'"
+  grep -q 'mapped x11 x11probe' $out/x11 && ok "x11probe reports its window mapped" || bad "x11probe did not map"
+  d=$(wait_win x11probe.dlg); set -- $d
+  if [ -n "$d" ]; then
+    [ "$1" = 1 ] && [ "$5" = 160 ] && [ "$6" = 100 ] && ok "the X11 dialog floats at its own size on monitor 2 (${5}x${6})" || bad "the X11 dialog: monitor '$1' size ${5}x${6}"
+  else bad "the X11 dialog never appeared"; fi
+  fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 2
+  [ -z "$(find_win x11probe)" ] && ok "closing the X11 window removed it" || bad "the X11 window is still there after close"
+else bad "the X11 window never appeared (DISPLAY=${DISPLAY:-unset})"; fi
+
 dump=; echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
-[ "$fails" = 0 ] && echo "ALL OK" || echo "$fails check(s) FAILED"
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
 [ "$fails" = 0 ]

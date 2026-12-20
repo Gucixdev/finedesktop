@@ -11,8 +11,45 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
 };
 
+/// The surface of a window, whether it is an xdg toplevel or an X11 window (that has none until XWayland associates one).
+pub fn surface_of(win: &Window) -> Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface> {
+    use smithay::wayland::seat::WaylandFocus;
+    win.wl_surface().map(|s| s.into_owned())
+}
+
+/// Ask a window to close, the polite way (xdg `close`, or `WM_DELETE_WINDOW` for X11).
+pub fn close(win: &Window) {
+    if let Some(t) = win.toplevel() {
+        t.send_close();
+    } else if let Some(x) = win.x11_surface() {
+        let _ = x.close();
+    }
+}
+
+/// Tell a window where it goes and how big it is (`rect` None: its own size, `tiled` says whether a layout holds it).
+pub fn arrange(win: &Window, rect: Option<smithay::utils::Rectangle<i32, smithay::utils::Logical>>, tiled: bool) {
+    if let Some(top) = win.toplevel() {
+        top.with_pending_state(|st| {
+            st.size = rect.map(|r| r.size);
+            crate::state::set_tiled(st, tiled);
+        });
+        top.send_pending_configure();
+    } else if let Some(x) = win.x11_surface() {
+        // an X11 window learns its place as well as its size
+        let geo = x.geometry();
+        let _ = x.configure(rect.unwrap_or(geo));
+    }
+}
+
 /// A dialog or a menu window: it has a parent, or it cannot be resized. It floats over its parent instead of taking a tile.
 pub fn is_dialog(win: &Window) -> bool {
+    if let Some(x) = win.x11_surface() {
+        use smithay::xwayland::xwm::WmWindowType;
+        return !x.is_override_redirect()
+            && (x.is_transient_for().is_some()
+                || x.is_modal()
+                || matches!(x.window_type(), Some(WmWindowType::Dialog | WmWindowType::Utility | WmWindowType::Splash)));
+    }
     let Some(top) = win.toplevel() else { return false };
     top.parent().is_some()
         || with_states(top.wl_surface(), |s| {
@@ -24,6 +61,10 @@ pub fn is_dialog(win: &Window) -> bool {
 
 /// The window a dialog belongs to, if it is among `all`.
 pub fn parent_of(win: &Window, all: &[Window]) -> Option<Window> {
+    if let Some(x) = win.x11_surface() {
+        let id = x.is_transient_for()?;
+        return all.iter().find(|w| w.x11_surface().is_some_and(|p| p.window_id() == id)).cloned();
+    }
     let p = win.toplevel()?.parent()?;
     all.iter().find(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == p)).cloned()
 }
@@ -58,11 +99,8 @@ impl Desktop {
             return;
         }
         self.adopt_by_parent(win);
-        let parent_geo = win
-            .toplevel()
-            .and_then(|t| t.parent())
-            .and_then(|p| self.find_window(&p).and_then(|l| self.window_at(l)).cloned())
-            .and_then(|w| self.space.element_geometry(&w));
+        let all: Vec<Window> = self.mons.iter().flat_map(|m| m.ws.iter().flat_map(|w| w.clients.iter().cloned())).collect();
+        let parent_geo = parent_of(win, &all).and_then(|w| self.space.element_geometry(&w));
         let (cx, cy) = match parent_geo {
             Some(g) => (g.loc.x + g.size.w / 2, g.loc.y + g.size.h / 2),
             None => match self.usable_area(self.focus_mon) {
@@ -232,9 +270,7 @@ impl Desktop {
             "close" => {
                 if let Some(win) = self.window_at(loc).cloned() {
                     self.tmux_kill_for(&win);
-                    if let Some(t) = win.toplevel() {
-                        t.send_close();
-                    }
+                    close(&win);
                 }
             }
             "focus" => self.focus_loc(loc),

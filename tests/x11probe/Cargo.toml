@@ -1,0 +1,11 @@
+[package]
+name = "x11probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A tiny X11 client the desktop's VM tests drive through XWayland: a window with a class and a title, optionally a dialog transient for it."
+
+# dev only, not new: the desktop already has x11rb through smithay's xwayland support (in Cargo.lock, MIT or Apache-2.0);
+# it replaces speaking the X11 wire protocol by hand, and std cannot open an X connection
+[dependencies]
+x11rb = "0.14"

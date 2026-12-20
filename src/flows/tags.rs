@@ -163,9 +163,7 @@ impl Desktop {
             }
             "close" => {
                 for (_, (mi, wi, pos)) in &members {
-                    if let Some(t) = self.mons[*mi].ws[*wi].clients[*pos].toplevel() {
-                        t.send_close();
-                    }
+                    crate::components::window::close(&self.mons[*mi].ws[*wi].clients[*pos]);
                 }
                 format!("ok (asked {} windows to close)", members.len())
             }

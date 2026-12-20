@@ -104,7 +104,7 @@ The tile and grid layouts cut a column into whole pixels at the nearest edges (`
 Built-in bar items: `cpu gpu ram vram swap` (numbers), `cpu-graph gpu-graph ram-graph vram-graph swap-graph` (percentage plus the last 30 samples as a mini graph), `disk` (free space) and `disk-bar` (used, as a bar) of the filesystem named by `disk = PATH`, `disks` (every real disk: name, used %, fill bar; a device mounted several times counts once) and `stats` = `cpu-graph gpu-graph ram-graph vram-graph swap-graph disks` in one word (`bar_right = stats clock`). Every percentage and graph column is normal below 60%, the theme's `warn` (yellow, theme key `warn = #rrggbb`) from 60% and `err` (red, theme key `err = #rrggbb`; the old name `urgent` still reads) from 90%. Code: `src/components/stats.rs`.
 Idle: event driven. An output with nothing to show schedules nothing; after every turn of the event loop (a protocol request, input, a `ctl` command, a timer, a pipe) it is looked at once (`turn` in `src/components/compositor_drm.rs`), and a frame on its way is left to its vblank. The component clock sleeps until the next second is due and runs every 16 ms only while something wants frames (a held menu key, an `update`, `fixupdate` or `bar` listener, a component's `wants_frames`). So an idle desktop wakes about once a second (the `tick`, the `minute` hook, the idle lock timer); before it polled every 16 ms, then every 100 ms. The pacing of `max_fps` (`pace_wait`, `idle_poll`, used for the retry after a draw error and while a spring moves) is modelled in Lean (`lean4/Finedesktop/Pace.lean`), and `lean4/run` diffs the Rust against the model.
 
-Popups: a window with a parent (`xdg_toplevel.set_parent`: Godot, Firefox and GTK dialogs) or one that cannot be resized floats centred over its parent and takes no tile; while it has the focus the layout keeps showing the parent. Drop-down lists and menus (`xdg_popup`) grab the keyboard and the pointer, a click outside closes them (`src/handlers/xdg_shell.rs`, `src/components/window.rs`). There is no XWayland: X11-only programs do not start.
+Popups: a window with a parent (`xdg_toplevel.set_parent`: Godot, Firefox and GTK dialogs) or one that cannot be resized floats centred over its parent and takes no tile; while it has the focus the layout keeps showing the parent. Drop-down lists and menus (`xdg_popup`) grab the keyboard and the pointer, a click outside closes them (`src/handlers/xdg_shell.rs`, `src/components/window.rs`). X11 programs run through XWayland (below).
 
 Menu: Aplikacje lists Flatpak, Natywne, Terminal (apps with `Terminal=true`), Gry, Skrypty (`<config dir>/scripts/`) and AppImage (executable `*.AppImage` in ~/Applications, ~/AppImages, ~/.local/share/AppImage, ~/.local/bin, ~/Downloads, two folders deep). Packages is its own category next to Apps (root: Apps, Packages, Clipboard, Calculator, Power, Settings; `ctl menu open packages`): the installed packages of every package manager found, a section each: pacman, dpkg (apt), rpm (dnf), xbps, apk (`src/components/pkgs.rs`); Enter on a package shows its description in the terminal. Ustawienia > Czcionki picks the global font (`font =`, a `.bdf`/`.psf` from `<config dir>/fonts/` or ~/.local/share/fonts) and the scale; foot's `font=` follows only when fontconfig resolves the file.
 
@@ -182,7 +182,14 @@ to do, not from reading their source for this list. "Checked" means looked for i
    by the same code (unit test with a made XCursor file) but not looked at one by one.
 
 **P1 - what other desktops have and programs expect** (all checked: absent from the source)
-6. **XWayland** (smithay `xwayland` + an XWM): Steam, Wine, most games, old toolkits. The largest single gap.
+6. ~~XWayland~~ **done** (`xwayland = on` by default, `off` skips it): smithay starts a rootless Xwayland and `src/handlers/xwayland.rs`
+   is the window manager. An X11 window is a window of the workspace like any other (tiled, focused, closed with `ctl win ID
+   close`, `app` is its WM_CLASS); a dialog (transient-for, modal, dialog/utility/splash type) floats at its own size over its
+   parent; menus and tooltips (override-redirect) place themselves. `DISPLAY` is set for programs started from the desktop.
+   Seen in the VM with a real X11 client (`tests/x11probe`): window on monitor 2, dialog 160x100 centred, closing, a screenshot
+   (blue window filling the tile, dialog on top). **Not done yet**: the clipboard between X11 and Wayland programs (needs
+   `SelectionHandler`), drag and drop, X11 window move/resize by the user (the layout places them), restarting a crashed
+   Xwayland.
 7. **Screenshots and screen recording**: `ext-image-copy-capture` / `wlr-screencopy` (grim, OBS) and a PipeWire portal for
    screen sharing in Firefox and Discord. *(idea from GNOME, KDE, COSMIC)*
 8. **Lock screen and idle**: `ext-session-lock` (a locker that is not part of the compositor), `ext-idle-notify` (so

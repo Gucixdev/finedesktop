@@ -60,6 +60,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     components::compositor::init(&mut event_loop, &mut state)?;
 
+    components::xwayland::start(&mut state, &event_loop.handle());
+
     // Children (autostart, spawned apps) must talk to us, not to the host compositor
     unsafe { std::env::set_var("WAYLAND_DISPLAY", &state.socket_name) };
     let sock = ipc::init(&event_loop.handle(), &state.socket_name.to_string_lossy())?;

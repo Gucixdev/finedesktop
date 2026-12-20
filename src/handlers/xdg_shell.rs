@@ -189,7 +189,7 @@ fn check_grab(
 /// Should be called on `WlSurface::commit`
 pub fn handle_commit(popups: &mut PopupManager, window: Option<Window>, surface: &WlSurface) {
     // Handle toplevel commits.
-    if let Some(window) = window {
+    if let Some(window) = window.filter(|w| w.toplevel().is_some()) {
         let initial_configure_sent = with_states(surface, |states| {
             states
                 .data_map
@@ -229,7 +229,7 @@ impl Desktop {
         let Some(window) = self
             .space
             .elements()
-            .find(|w| w.toplevel().unwrap().wl_surface() == &root)
+            .find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
         else {
             return;
         };

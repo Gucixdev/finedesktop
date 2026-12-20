@@ -166,7 +166,7 @@ impl Desktop {
                     let hit = self
                         .space
                         .element_under(pointer.current_location())
-                        .and_then(|(w, _)| w.toplevel().map(|t| t.wl_surface().clone()))
+                        .and_then(|(w, _)| crate::components::window::surface_of(&w))
                         .and_then(|s| self.find_window(&s));
                     match hit {
                         Some(loc) => self.focus_loc(loc),
