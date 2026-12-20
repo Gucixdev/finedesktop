@@ -248,7 +248,7 @@ to do, not from reading their source for this list. "Checked" means looked for i
     table (`DRM_IOCTL_MODE_SETGAMMA`), only when it changes, and again after a VT switch. The VM's virtio screen has no table, so
     the test sets `gamma_dry_run = on` (the desktop pretends to have 256 steps and only logs); the kelvin arithmetic, fades and
     ramp shapes are unit tests. Not done: a real screen (item 2); drivers with a `GAMMA_LUT` property but no legacy gamma
-    ioctl; a screen without a table is only logged; no `ctl night` shortcut and no entry in the Ekrany menu yet; the day/night
+    ioctl; a screen without a table is only logged; `ctl night [on|off|auto|toggle|KELVIN]` is the shortcut (done 2026-12-20, `tests/vm-gamma`, 22 ok); no entry in the Ekrany menu yet; the day/night
     switch uses the clock, not the sun. *(idea from GNOME, KDE)*
 14. **Portals** (file chooser done 2026-12-20, tested in the VM; screen sharing not done): `contrib/finedesktop-portals.conf`
     picks the GTK backend for the file chooser, app chooser, print and settings (`./install` copies it to
@@ -418,7 +418,7 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
   `size=WxH` (50 to 16384) asks a floating window for that size; `area=X,Y,W,H` puts it at X,Y from the corner of its monitor. Example: `rule = xdg-desktop-portal-gtk float=on size=900x600`.
   The first matching rule wins. `ctl open` takes `float=on` and `size=WxH` too.
 - **windows by id (for agents)**: `ctl state json` lists every window with `id`, `app`, `title`, `ws`, `geometry`, `focused`; the same
-  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus|float|tile`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl kbd [next|prev|N|NAME]` (keyboard layout, see `kb_per_window`), `ctl clip [list|N|clear]` (clipboard history), `ctl output rescan` (look at the connectors again: a screen plugged in or out).
+  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus|float|tile`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl kbd [next|prev|N|NAME]` (keyboard layout, see `kb_per_window`), `ctl night [on|off|auto|toggle|KELVIN]` (night light, see `night_light`), `ctl clip [list|N|clear]` (clipboard history), `ctl output rescan` (look at the connectors again: a screen plugged in or out).
 - **open a window somewhere**: `ctl open [mon=N|left|right|up|down|OUTPUT] [ws=N] [name=T] [tag=a,b] [app=ID] COMMAND` starts COMMAND and puts
   its first new window (with app id `ID`, if given; `*` at the end = prefix) where it says, within 10 s; if that place is
   shown, the focus goes there too. Example: `finedesktop ctl open mon=2 ws=3 name=web firefox`. It wins over restore and

@@ -1265,6 +1265,7 @@ impl Desktop {
             Action::Open(spec) => return self.open_window(&spec),
             Action::Win(arg) => return self.win_cmd(&arg),
             Action::Kbd(arg) => return self.kbd_cmd(&arg),
+            Action::Night(arg) => return self.night_cmd(&arg),
             Action::Clip(arg) => return self.clip_cmd(&arg),
             Action::OutputRescan => return crate::components::compositor_drm::rescan(self),
             Action::Close => {

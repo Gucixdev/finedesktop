@@ -61,6 +61,23 @@ impl Desktop {
         "ok".into()
     }
 
+    /// `ctl night`: the state; `on`, `off`, `auto`, `toggle` (on <-> off); a number of kelvin (1500 to 6500) warms the screens to
+    /// that now. It is `set night_light` and `set night_temp` with a shorter name, so it lasts until the next `ctl reload`.
+    pub fn night_cmd(&mut self, arg: &str) -> String {
+        let arg = arg.trim();
+        let now = self.config.night_light.clone();
+        match arg {
+            "" => format!("night_light={now} night_temp={}", self.config.night_temp),
+            "on" | "off" | "auto" => self.set_cmd(&format!("night_light {arg}")),
+            "toggle" => self.set_cmd(if now == "off" { "night_light on" } else { "night_light off" }),
+            k if k.parse::<i32>().is_ok_and(|k| (1500..=6500).contains(&k)) => {
+                let r = self.set_cmd(&format!("night_temp {k}"));
+                if r == "ok" { self.set_cmd("night_light on") } else { r }
+            }
+            _ => "error: usage: night [on|off|auto|toggle|KELVIN (1500 to 6500)]".into(),
+        }
+    }
+
     pub fn get_cmd(&mut self, key: &str) -> String {
         let key = key.trim();
         let c = &self.config;

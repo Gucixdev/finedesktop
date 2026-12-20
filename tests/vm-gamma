@@ -50,6 +50,20 @@ wait_log 'gamma Virtual-1: neutral' && ok "ctl set night_light off turns it back
 fd set night_light auto >/dev/null; fd set night_start 00:00 >/dev/null; fd set night_end 00:00 >/dev/null; sleep 1.5
 [ "$(glines | tail -1)" = "gamma Virtual-1: neutral (dry run)" ] && ok "auto with start = end is no night" || bad "auto: $(glines | tail -1)"
 
+echo "== ctl night"
+[ "$(fd night)" = "night_light=auto night_temp=3500" ] && ok "ctl night shows the state" || bad "ctl night: $(fd night)"
+[ "$(fd night on)" = ok ] && sleep 1.5 && [ "$(glines | tail -1)" = "gamma Virtual-1: night 3500 K (dry run)" ] && ok "ctl night on warms the screens" || bad "night on: $(glines | tail -1)"
+fd night 2700 >/dev/null; sleep 1.5
+[ "$(glines | tail -1)" = "gamma Virtual-1: night 2700 K (dry run)" ] && ok "ctl night 2700 warms them to 2700 K" || bad "night 2700: $(glines | tail -1)"
+fd night toggle >/dev/null; sleep 1.5
+[ "$(glines | tail -1)" = "gamma Virtual-1: neutral (dry run)" ] && ok "ctl night toggle turns it off" || bad "toggle off: $(glines | tail -1)"
+fd night toggle >/dev/null; sleep 1.5
+[ "$(glines | tail -1)" = "gamma Virtual-1: night 2700 K (dry run)" ] && ok "and on again" || bad "toggle on: $(glines | tail -1)"
+fd night off >/dev/null; sleep 1.5
+[ "$(glines | tail -1)" = "gamma Virtual-1: neutral (dry run)" ] && ok "ctl night off" || bad "night off: $(glines | tail -1)"
+case "$(fd night 9000)" in error*) ok "a temperature out of range is refused";; *) bad "night 9000 was accepted";; esac
+case "$(fd night sunrise)" in error*) ok "an unknown word is refused";; *) bad "night sunrise was accepted";; esac
+
 echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
 [ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
 [ "$fails" = 0 ]

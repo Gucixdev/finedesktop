@@ -53,6 +53,8 @@ pub enum Action {
     OutputRescan,
     /// `kbd [next|prev|N|NAME]`: show or switch the keyboard layout
     Kbd(String),
+    /// `night [on|off|auto|toggle|KELVIN]`
+    Night(String),
     /// `clip [list|N|clear]`: the clipboard history
     Clip(String),
     Close,
@@ -411,6 +413,7 @@ pub fn parse_action(line: &str) -> Result<Action, String> {
         "win" if !rest.is_empty() => Action::Win(rest.into()),
         "output" if rest == "rescan" => Action::OutputRescan,
         "kbd" => Action::Kbd(rest.into()),
+        "night" => Action::Night(rest.into()),
         "clip" => Action::Clip(rest.into()),
         "close" => Action::Close,
         "quit" => Action::Quit,
