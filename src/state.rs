@@ -190,6 +190,8 @@ pub struct Desktop {
     /// windows a rule or `ctl win ID float` took out of the layout, and the size a rule gave some of them
     pub floating: std::collections::HashSet<u32>,
     pub sizes: std::collections::HashMap<u32, (i32, i32)>,
+    /// where a rule's `area=` put a window, from the top left of its monitor (used once, when the window is first mapped)
+    pub corners: std::collections::HashMap<u32, (i32, i32)>,
     /// places saved for apps that were started again after a restart (components/restore.rs)
     pub pending: Vec<crate::components::restore::Row>,
     pub low_warned: bool,
@@ -381,6 +383,7 @@ impl Desktop {
             placed: Default::default(),
             floating: Default::default(),
             sizes: Default::default(),
+            corners: Default::default(),
             pending: Vec::new(),
             low_warned: false,
             names: Default::default(),
@@ -642,12 +645,21 @@ impl Desktop {
                 win.set_activated(active);
                 if dialog[ci] {
                     // a rule's size is asked for here; the place stays where the window is (or where it was first put)
-                    let want = self.sizes.get(&Desktop::win_info(&win).0).copied();
-                    let at = self.space.element_location(&win).unwrap_or((area.x + area.w / 4, area.y + area.h / 4).into());
+                    let id = Desktop::win_info(&win).0;
+                    let want = self.sizes.get(&id).copied();
+                    // `area=` puts the window where it says, counted from the top left of the monitor, the first time only
+                    let home = match self.corners.get(&id) {
+                        Some((x, y)) => {
+                            let o = self.space.output_geometry(&self.mons[mi].output).map(|g| g.loc).unwrap_or_default();
+                            (o.x + x, o.y + y)
+                        }
+                        None => (area.x + area.w / 4, area.y + area.h / 4),
+                    };
+                    let at = self.space.element_location(&win).unwrap_or(home.into());
                     crate::components::window::arrange(&win, want.map(|(w, h)| smithay::utils::Rectangle::new(at, (w, h).into())), false);
                     if self.space.element_location(&win).is_none() {
-                        self.place_x11(&win, (area.x + area.w / 4, area.y + area.h / 4));
-                        self.space.map_element(win, (area.x + area.w / 4, area.y + area.h / 4), false);
+                        self.place_x11(&win, home);
+                        self.space.map_element(win, home, false);
                     }
                     continue;
                 }
@@ -717,6 +729,7 @@ impl Desktop {
             self.floating.remove(&id);
             self.kb_layouts.remove(&id);
             self.sizes.remove(&id);
+            self.corners.remove(&id);
             self.tags.forget(id);
             self.emit(Event::close(id, &app, &title));
         }

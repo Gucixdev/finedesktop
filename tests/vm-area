@@ -1,0 +1,52 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: CONFIG=tests/vm-area.d SCRIPT=tests/vm-area OUTPUTS=2 ./devqemu headless
+# `area=X,Y,W,H` in a rule and in `ctl open`: the window floats at X,Y from the top left of ITS monitor, told the size W x H.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+out=/tmp/probe; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+# prints: monitor-index monitor-x monitor-y window-x window-y
+find_win() { fd state json | python3 -c '
+import json,sys
+want=sys.argv[1]
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]==want and w["geometry"] and w["geometry"][2]>0 and w["geometry"][3]>0:
+            print(m["index"], m["geometry"][0], m["geometry"][1], w["geometry"][0], w["geometry"][1]); sys.exit()' "$1"; }
+wait_win() { for _ in $(seq 80); do r=$(find_win "$1"); [ -n "$r" ] && { echo "$r"; return; }; sleep 0.1; done; }
+last_conf() { grep '^toplevel 0 configure' "$out/$1" | tail -1 | sed 's/.*configure //'; }
+
+echo "== a rule with mon=2 area=120,70,500,350"
+"$probe" window 30 probe.area > $out/area 2>&1 &
+set -- $(wait_win probe.area); mi=$1 mx=$2 my=$3 wx=$4 wy=$5
+[ "$mi" = 1 ] && ok "the window is on monitor 2" || bad "monitor index '$mi'"
+[ "$mx" -gt 0 ] && ok "monitor 2 starts at x=$mx, not at 0" || bad "monitor origin $mx"
+[ "$wx" = $((mx + 120)) ] && [ "$wy" = $((my + 70)) ] && ok "at 120,70 from its corner: $wx,$wy" || bad "place $wx,$wy, wanted $((mx + 120)),$((my + 70))"
+sleep 1
+[ "$(last_conf area)" = "500x350" ] && ok "told 500x350" || bad "configure '$(last_conf area)'"
+
+echo "== a rule with area only: the monitor it opens on"
+"$probe" window 30 probe.here > $out/here 2>&1 &
+set -- $(wait_win probe.here); mx=$2 my=$3 wx=$4 wy=$5
+[ "$wx" = $((mx + 40)) ] && [ "$wy" = $((my + 30)) ] && ok "at 40,30 from the corner of monitor $(($1 + 1)): $wx,$wy" || bad "place $wx,$wy on monitor $1 (origin $mx,$my)"
+
+echo "== ctl open ... area=..."
+fd open mon=1 area=200,100,380,240 app=probe.open "$probe" window 30 probe.open | head -1 > $out/open.reply
+"$probe" window 30 probe.open > $out/open 2>&1 &
+set -- $(wait_win probe.open); mi=$1 mx=$2 my=$3 wx=$4 wy=$5
+[ "$mi" = 0 ] && [ "$wx" = $((mx + 200)) ] && [ "$wy" = $((my + 100)) ] && ok "ctl open mon=1 area=200,100,380,240 put it at $wx,$wy on monitor 1" || bad "ctl open: monitor $mi at $wx,$wy"
+
+echo "== bad areas are refused"
+for bad_area in 1,2,3 -5,0,300,300 0,0,10,300 0,0,300,x; do
+    r=$(fd open area=$bad_area true 2>&1 | head -1)
+    case "$r" in error*) ok "area=$bad_area is an error";; *) bad "area=$bad_area: '$r'";; esac
+done
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
+[ "$fails" = 0 ]

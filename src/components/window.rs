@@ -7,6 +7,7 @@
 //!   title=T   only a window whose title contains T (case-insensitive; `_` stands for a space), taken when the window first has one
 //!   float=on  the window floats (no tile), centred over its parent or the screen when it first draws
 //!   size=WxH  a floating window of that size (implies float=on)
+//!   area=X,Y,W,H  a floating window at X,Y (from the top left of its monitor) of size WxH, put there when it first draws
 //! Example: `rule = firefox ws=2 name=web`, `rule = xdg-desktop-portal-gtk float=on size=900x600`.
 
 use crate::Desktop;
@@ -108,6 +109,14 @@ impl Desktop {
             return;
         }
         self.adopt_by_parent(win);
+        // a rule's `area=` says where: counted from the top left of the monitor the window ended up on
+        if let Some((x, y)) = self.corners.get(&Desktop::win_info(win).0).copied() {
+            let mi = win.toplevel().and_then(|t| self.find_window(t.wl_surface())).map_or(self.focus_mon, |f| f.0);
+            if let Some(o) = self.mons.get(mi).and_then(|m| self.space.output_geometry(&m.output)) {
+                self.space.map_element(win.clone(), (o.loc.x + x, o.loc.y + y), true);
+                return;
+            }
+        }
         let all: Vec<Window> = self.mons.iter().flat_map(|m| m.ws.iter().flat_map(|w| w.clients.iter().cloned())).collect();
         let parent_geo = parent_of(win, &all).and_then(|w| self.space.element_geometry(&w));
         let (cx, cy) = match parent_geo {
@@ -133,6 +142,8 @@ pub struct Rule {
     pub title: Option<String>,
     pub float: bool,
     pub size: Option<(i32, i32)>,
+    /// x, y (from the top left of the monitor), width, height
+    pub area: Option<(i32, i32, i32, i32)>,
 }
 
 /// An app id against a lowercase pattern; a trailing `*` means a prefix.
@@ -184,6 +195,14 @@ impl Rule {
                 }
                 self.size = Some((a, b));
             }
+            "area" => {
+                let n: Vec<i32> = v.split(',').map(|x| x.parse::<i32>().ok()).collect::<Option<_>>()?;
+                let [x, y, a, b] = n[..] else { return None };
+                if !(0..=16384).contains(&x) || !(0..=16384).contains(&y) || !(50..=16384).contains(&a) || !(50..=16384).contains(&b) {
+                    return None;
+                }
+                self.area = Some((x, y, a, b));
+            }
             "tag" => self.tags.extend(v.split(',').filter(|t| crate::flows::tags::valid(t)).map(String::from)),
             _ => return None,
         }
@@ -195,9 +214,9 @@ impl Rule {
         app_match(&self.app, app) && self.title.as_ref().is_none_or(|t| title.to_lowercase().contains(t.as_str()))
     }
 
-    /// Floats (`float=on`, or a size, which needs a floating window).
+    /// Floats (`float=on`, or a size or an area, which need a floating window).
     pub fn floats(&self) -> bool {
-        self.float || self.size.is_some()
+        self.float || self.size.is_some() || self.area.is_some()
     }
 }
 
@@ -223,12 +242,16 @@ pub fn parse_open(spec: &str) -> Result<(Rule, Option<String>, String), String> 
         if k == "app" {
             app = Some(v.to_lowercase()).filter(|a| !a.is_empty());
         } else if rule.set(k, v).is_none() {
+            // a key of ours with a bad value is a mistake to report; anything else starts the command (`FOO=1 cmd`)
+            if matches!(k, "ws" | "mon" | "name" | "title" | "float" | "size" | "area" | "tag") {
+                return Err(format!("open: bad value in {tok} (size=WxH 50..16384, area=X,Y,W,H, ws=N from 1)"));
+            }
             break;
         }
         rest = tail;
     }
     if rest.is_empty() {
-        return Err("open [mon=N|OUTPUT] [ws=N] [name=T] [tag=a,b] [float=on] [size=WxH] [app=ID] COMMAND".into());
+        return Err("open [mon=N|OUTPUT] [ws=N] [name=T] [tag=a,b] [float=on] [size=WxH] [area=X,Y,W,H] [app=ID] COMMAND".into());
     }
     Ok((rule, app, rest.to_string()))
 }
@@ -328,6 +351,7 @@ impl Desktop {
                 } else {
                     self.floating.remove(&id);
                     self.sizes.remove(&id);
+                    self.corners.remove(&id);
                 }
                 self.retile();
             }
@@ -382,6 +406,10 @@ impl Desktop {
             if let Some(s) = rule.size {
                 self.sizes.insert(id, s);
             }
+            if let Some((x, y, a, b)) = rule.area {
+                self.sizes.insert(id, (a, b));
+                self.corners.insert(id, (x, y));
+            }
             self.place_window(id, (mi, from), rule.mon.as_deref(), rule.ws);
             self.bar_dirty = true;
             self.refocus();
@@ -411,6 +439,14 @@ mod tests {
         assert!(r.floats() && Rule::parse("x size=100x100").unwrap().floats() && !Rule::parse("x ws=2").unwrap().floats());
         // a rule without a title ignores the title; a bad size or a size out of range is no rule
         assert!(Rule::parse("x ws=2").unwrap().matches("x", "anything"));
+        assert!(parse_open("area=1,2,3 true").is_err() && parse_open("size=5x5 true").is_err() && parse_open("ws=0 true").is_err());
+        assert!(parse_open("FOO=1 true").is_ok());
+        let a = Rule::parse("x area=100,50,640,480").unwrap();
+        assert_eq!(a.area, Some((100, 50, 640, 480)));
+        assert!(a.floats());
+        for bad in ["x area=1,2,3", "x area=1,2,3,4,5", "x area=-1,0,640,480", "x area=0,0,10,480", "x area=a,0,640,480", "x area=0,0,640,99999"] {
+            assert!(Rule::parse(bad).is_none(), "{bad}");
+        }
         for bad in ["x size=800", "x size=axb", "x size=10x600", "x size=900x99999", "x size=-5x400"] {
             assert!(Rule::parse(bad).is_none(), "{bad}");
         }

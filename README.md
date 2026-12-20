@@ -310,7 +310,11 @@ to do, not from reading their source for this list. "Checked" means looked for i
     the code that draws; revisit when a machine without a usable GL turns up.
 
 **P3 - polish and safety**
-27. **Variant B of the open API**: `area=X,Y,W,H`.
+27. **Variant B of the open API** (done 2026-12-20, `tests/vm-area` on two screens: 10 ok): `area=X,Y,W,H` in a rule and in `ctl open`:
+    the window floats at X,Y counted from the top left of its own monitor, and is told the size W x H (50 to 16384). It is put
+    there when it first draws; after that it can be moved. A bad value of any key of `ctl open` is now an error (before, `size=bad`
+    started the command with that word). Not done: percentages (`area=10%,10%,50%,50%`), a place that follows the screen when it
+    is resized or unplugged.
 28. **Calloop warning** `Received an event for non-existent source` (in the log of both old and new builds): a source is removed
     while an event for it is queued; find which one.
 29. **Lean proofs**: rebuild after the idle change (no `lake` on this machine), keep the oracle and audit in step with the code.
@@ -378,7 +382,7 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
   monitor that way) or `mon=OUTPUT` (e.g. `mon=HDMI-A-1`) also picks the monitor: `rule = firefox mon=2 ws=3`; `mon` alone means that monitor's current workspace.
   `title=TEXT` (case-insensitive, `_` is a space) also needs TEXT in the window's title, read when the window first has one (a title that
   changes later is not looked at again); `float=on` takes the window out of the layout (centred over its parent or the screen when it first draws);
-  `size=WxH` (50 to 16384) asks a floating window for that size. Example: `rule = xdg-desktop-portal-gtk float=on size=900x600`.
+  `size=WxH` (50 to 16384) asks a floating window for that size; `area=X,Y,W,H` puts it at X,Y from the corner of its monitor. Example: `rule = xdg-desktop-portal-gtk float=on size=900x600`.
   The first matching rule wins. `ctl open` takes `float=on` and `size=WxH` too.
 - **windows by id (for agents)**: `ctl state json` lists every window with `id`, `app`, `title`, `ws`, `geometry`, `focused`; the same
   `id` is in the events of `ctl subscribe`. `ctl win ID close|focus|float|tile`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl kbd [next|prev|N|NAME]` (keyboard layout, see `kb_per_window`), `ctl clip [list|N|clear]` (clipboard history), `ctl output rescan` (look at the connectors again: a screen plugged in or out).
