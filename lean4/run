@@ -6,6 +6,8 @@
 #               and diffs them line by line.
 #               The same for pace_wait/idle_poll (src/components/compositor_drm.rs): `oracle pace`, 270 cases.
 #               The same for the tile column: engine/examples/column_cells.rs against `oracle columns` (the model of `cut`).
+#               The same for `kbd::pick` (next/prev/number), `clip::push_hist`, `gamma::night_fraction` and `cursor::pick_size`:
+#               `oracle kbd|hist|night|size` against the Rust tests `oracle_kbd` ...
 # Needs elan with leanprover/lean4:v4.36.0 (lake), cargo and bash. Exit 0 when every step passed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -36,8 +38,17 @@ n=$(wc -l < "$tmp/lean")
 .lake/build/bin/oracle columns > "$tmp/lcol"
 cmp -s "$tmp/rcol" "$tmp/lcol" || { echo "oracle: the tile column differs from the model of cut:" >&2; diff "$tmp/rcol" "$tmp/lcol" | head -10 >&2; exit 1; }
 ncol=$(wc -l < "$tmp/lcol")
+nmisc=0
+for m in kbd:kbd:KBD hist:clip:HIST night:gamma:NIGHT size:cursor:SIZE; do
+	IFS=: read -r name mod var <<< "$m"
+	(cd .. && env "FD_ORACLE_$var=$tmp/r$name" cargo test --release -q "oracle_$name" >/dev/null)
+	.lake/build/bin/oracle "$name" > "$tmp/l$name"
+	cmp -s "$tmp/r$name" "$tmp/l$name" || { echo "oracle: $name differs from the model:" >&2; diff "$tmp/r$name" "$tmp/l$name" | head -10 >&2; exit 1; }
+	[ -s "$tmp/l$name" ] || { echo "oracle: $name printed nothing" >&2; exit 1; }
+	nmisc=$((nmisc + $(wc -l < "$tmp/l$name")))
+done
 if cmp -s "$tmp/rust" "$tmp/lean"; then
-	echo "oracle: $n + $ncol + $(wc -l < "$tmp/lpace") cases, Rust and Lean agree; $n_thm theorems, axioms audited"
+	echo "oracle: $n + $ncol + $nmisc + $(wc -l < "$tmp/lpace") cases, Rust and Lean agree; $n_thm theorems, axioms audited"
 else
 	echo "oracle: MISMATCH, first differences (< Rust, > Lean):" >&2
 	diff "$tmp/rust" "$tmp/lean" | head -20 >&2

@@ -83,6 +83,25 @@ impl Desktop {
 mod tests {
     use super::*;
 
+    /// With `FD_ORACLE_KBD=file` (lean4/run): the lines `oracle kbd` of the Lean model prints.
+    #[test]
+    fn oracle_kbd() {
+        let Some(path) = std::env::var_os("FD_ORACLE_KBD") else { return };
+        let mut out = String::new();
+        for n in 1..=6usize {
+            let names: Vec<String> = (0..n).map(|i| format!("l{i}")).collect();
+            for cur in 0..n {
+                out += &format!("kbd {n} {cur} {} {}\n", pick("next", cur, &names).unwrap(), pick("prev", cur, &names).unwrap());
+            }
+            for i in 0..n + 3 {
+                let r = pick(&i.to_string(), 0, &names).map_or("-".to_string(), |v| v.to_string());
+                out += &format!("num {n} {i} {r}\n");
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
+
+
     fn names() -> Vec<String> {
         vec!["Polish".into(), "English (US)".into(), "German".into()]
     }

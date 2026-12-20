@@ -257,6 +257,22 @@ impl Desktop {
 mod tests {
     use super::*;
 
+    /// With `FD_ORACLE_HIST=file` (lean4/run): the lines `oracle hist` of the Lean model prints.
+    #[test]
+    fn oracle_hist() {
+        let Some(path) = std::env::var_os("FD_ORACLE_HIST") else { return };
+        let mut out = String::new();
+        for max in 0..=4usize {
+            let mut h = VecDeque::new();
+            for t in ["a", "b", "a", "c", "", "b", "d", "a", "e", "e", "b"] {
+                push_hist(&mut h, t, max);
+                out += &format!("hist {max} [{t}] -> {}\n", h.iter().cloned().collect::<Vec<_>>().join(","));
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
+
+
     #[test]
     fn history_is_newest_first_without_repeats_and_capped() {
         let mut h = VecDeque::new();

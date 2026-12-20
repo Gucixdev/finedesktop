@@ -61,6 +61,20 @@ pub fn kelvin_at(mode: &str, now: u32, start: u32, end: u32, fade: u32, night_k:
 mod tests {
     use super::*;
 
+    /// With `FD_ORACLE_NIGHT=file` (lean4/run): the lines `oracle night` of the Lean model prints (the fraction in millionths).
+    #[test]
+    fn oracle_night() {
+        let Some(path) = std::env::var_os("FD_ORACLE_NIGHT") else { return };
+        let mut out = String::new();
+        for (start, end, fade) in [(1320u32, 360u32, 60u32), (0, 720, 0), (600, 600, 30), (60, 120, 100), (1380, 60, 10), (1500, 1450, 15)] {
+            for now in (0..1440u32).step_by(7).chain([0, 1439, 1440, 2879]) {
+                out += &format!("night {start} {end} {fade} {now} -> {}\n", (night_fraction(now, start, end, fade) * 1e6).round() as i64);
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
+
+
     #[test]
     fn daylight_is_left_alone_and_warm_light_loses_blue_first() {
         assert_eq!(white_point(6500.0), [1.0, 1.0, 1.0]);

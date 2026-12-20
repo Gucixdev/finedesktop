@@ -74,6 +74,20 @@ fn load(theme: &xcursor::CursorTheme, size: u32, icon: CursorIcon) -> Option<Sha
 mod tests {
     use super::*;
 
+    /// With `FD_ORACLE_SIZE=file` (lean4/run): the lines `oracle size` of the Lean model prints.
+    #[test]
+    fn oracle_size() {
+        let Some(path) = std::env::var_os("FD_ORACLE_SIZE") else { return };
+        let mut out = String::new();
+        for c in [-5, 0, 1, 7, 8, 24, 100, 256, 257, 1000] {
+            for e in [None, Some("abc"), Some("7"), Some("8"), Some("24"), Some("256"), Some("257"), Some("-3")] {
+                out += &format!("size {c} {} -> {}\n", e.unwrap_or("unset"), pick_size(c, e));
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
+
+
     /// A one-image XCursor file: 2x1 pixels, hotspot (1,0), the first pixel opaque red and the second clear.
     fn xcursor_file() -> Vec<u8> {
         let mut f = Vec::new();
