@@ -212,8 +212,12 @@ to do, not from reading their source for this list. "Checked" means looked for i
    `keyboard-shortcuts-inhibit` (a game or VM viewer gets all keys while it has the keyboard; Super+Alt+Escape takes them back).
    Not done: the lock is not yet tied to the built-in login panel or to `idle_lock`, which still use `loginctl`.
 9. **`ext-foreign-toplevel-list`** (done 2026-12-20, tested in the VM): every window is listed with title and app id, new and
-   closed windows and title changes arrive as events. Not done: `wlr-foreign-toplevel-management` (smithay has no server side
-   for it; waybar's task list and activate/close from a panel need it, so it would be written by hand).
+   closed windows and title changes arrive as events. `wlr-foreign-toplevel-management` v3 is done too (2026-12-20,
+   `tests/vm-wlrtop`, 13 ok; smithay has no server side, so it is hand-written in `src/handlers/toplevel_mgmt.rs`): a taskbar
+   (waybar, `rofi -show window`, `wlrctl`) gets every window with title, app id, the output it is on and which one is active, hears
+   changes and closing, and `activate` (= `ctl win ID focus`) and `close` work. Hidden from sandboxed programs. Not done:
+   maximize, minimize and fullscreen requests are ignored (the layout places every window), `set_rectangle` is ignored, and a
+   window enters an output only if the program has bound that `wl_output` before the window shows up.
 10. **Input methods** (done 2026-12-20, tested in the VM): `text-input-v3`, `input-method-v2` and `virtual-keyboard` (an IME such as
     fcitx5 or ibus, an on-screen keyboard, `wtype`); `input_methods = off` hides all three. The VM test commits a string from a
     test input method into a text field and types a key through a virtual keyboard. Not done: `input-method` popups are tracked

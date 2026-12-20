@@ -160,6 +160,8 @@ pub struct Desktop {
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
     /// wlr-screencopy frames that have a buffer and wait for the next draw of their screen
     pub wlr_frames: Vec<crate::handlers::screencopy::Pending>,
+    /// wlr-foreign-toplevel-management: the programs that listen
+    pub toplevel_mgrs: Vec<crate::handlers::toplevel_mgmt::Mgr>,
     pub security_context: smithay::wayland::security_context::SecurityContextState,
     pub copy_frames: Vec<(smithay::output::Output, smithay::wayland::image_copy_capture::Frame)>,
     /// the bar program: running, and painting in our place (components/barproc.rs)
@@ -267,6 +269,7 @@ impl Desktop {
         let _ = dh.create_global::<Self, smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1, ()>(1, ());
         let session_lock_state = smithay::wayland::session_lock::SessionLockManagerState::new::<Self, _>(&dh, |c| !sandboxed(c));
         let security_context = smithay::wayland::security_context::SecurityContextState::new::<Self, _>(&dh, |c| !sandboxed(c));
+        let _ = dh.create_global::<Self, smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1, ()>(3, ());
         let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
         let output_capture_source =
             smithay::wayland::image_capture_source::OutputCaptureSourceState::new_with_filter::<Self, _>(&dh, move |c| screencopy && !sandboxed(c));
@@ -369,6 +372,7 @@ impl Desktop {
             gamma_claim: Default::default(),
             sess_lock: None,
             copy_sessions: Vec::new(),
+            toplevel_mgrs: Vec::new(),
             security_context,
             copy_frames: Vec::new(),
             wlr_frames: Vec::new(),
@@ -794,6 +798,7 @@ impl Desktop {
                 self.emit(Event::focus(id, &app, &title));
             }
         }
+        crate::handlers::toplevel_mgmt::sync(self);
     }
 
     /// Give keyboard focus to the focused window (or nobody) and re-run the layouts.

@@ -18,7 +18,7 @@ n=$(grep -c '^sandbox global' $out/sb)
 for g in wl_compositor xdg_wm_base wl_seat wl_shm wl_data_device_manager wp_viewporter zwp_text_input_manager_v3 wp_fractional_scale_manager_v1; do
     grep -q "^sandbox global $g " $out/sb && ok "the sandbox keeps $g" || bad "the sandbox lost $g"
 done
-for g in wp_security_context_manager_v1 zwlr_screencopy_manager_v1 ext_image_copy_capture_manager_v1 ext_output_image_capture_source_manager_v1 zwlr_gamma_control_manager_v1 zwp_virtual_keyboard_manager_v1 zwp_input_method_manager_v2 ext_session_lock_manager_v1 zwlr_data_control_manager_v1 ext_data_control_manager_v1 ext_foreign_toplevel_list_v1 zwlr_layer_shell_v1; do
+for g in wp_security_context_manager_v1 zwlr_screencopy_manager_v1 ext_image_copy_capture_manager_v1 ext_output_image_capture_source_manager_v1 zwlr_gamma_control_manager_v1 zwp_virtual_keyboard_manager_v1 zwp_input_method_manager_v2 ext_session_lock_manager_v1 zwlr_data_control_manager_v1 ext_data_control_manager_v1 ext_foreign_toplevel_list_v1 zwlr_layer_shell_v1 zwlr_foreign_toplevel_manager_v1; do
     grep -q "^global $g " $out/normal || { echo "note: $g is not offered to ordinary programs either"; continue; }
     grep -q "^sandbox global $g " $out/sb && bad "the sandbox sees $g" || ok "the sandbox does not see $g"
 done

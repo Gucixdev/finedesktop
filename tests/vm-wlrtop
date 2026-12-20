@@ -1,0 +1,68 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: cargo build -p wlprobe && SCRIPT=tests/vm-wlrtop OUTPUTS=1 ./devqemu headless
+# wlr-foreign-toplevel-management: the window list of taskbars (waybar, rofi, wlrctl): what is listed, which one is active,
+# activate and close requests, and a window that goes away.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+out=/tmp/wt; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+has_win() { fd state json | python3 -c '
+import json,sys
+print(sum(1 for m in json.load(sys.stdin)["monitors"] for w in m["windows"] if w["app"]==sys.argv[1]))' "$1"; }
+focused_app() { fd state json | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+print(next((w["app"] for m in d["monitors"] for w in m["windows"] if w["focused"] and m["focused"]),""))'; }
+wait_win() { for _ in $(seq 100); do [ "$(has_win $1)" -ge 1 ] && return 0; sleep 0.1; done; return 1; }
+wait_gone() { for _ in $(seq 100); do [ "$(has_win $1)" = 0 ] && return 0; sleep 0.1; done; return 1; }
+sleep 2
+
+"$probe" globals > $out/globals 2>&1
+grep -q '^global zwlr_foreign_toplevel_manager_v1 3' $out/globals && ok "the desktop offers zwlr_foreign_toplevel_manager_v1 v3" || bad "no manager: $(grep -c . $out/globals) globals"
+
+echo "== two windows, then a taskbar binds"
+PROBE_CLOSE_EXIT=1 "$probe" window 60 wt.a > $out/a 2>&1 &
+pa=$!
+wait_win wt.a && ok "window wt.a is up" || bad "wt.a never appeared"
+PROBE_CLOSE_EXIT=1 "$probe" window 60 wt.b > $out/b 2>&1 &
+pb=$!
+wait_win wt.b && ok "window wt.b is up" || bad "wt.b never appeared"
+sleep 1
+"$probe" wlrtop 2 > $out/list 2>&1
+grep -q '(wt.a) ' $out/list && grep -q '(wt.b) ' $out/list && ok "a taskbar that binds later is told about both windows" || bad "list: $(head -5 $out/list)"
+grep -q 'outputs=1' $out/list && ok "each window is on one output" || bad "outputs: $(grep wlrtop $out/list | head -3)"
+act=$(grep -c 'active=1' $out/list)
+[ "$act" = 1 ] && ok "exactly one window is active" || bad "$act windows are active: $(grep wlrtop $out/list)"
+fa=$(focused_app)
+grep -q "($fa) active=1" $out/list && ok "the active one is the focused window ($fa)" || bad "focus $fa, list: $(grep wlrtop $out/list)"
+
+echo "== activate and close"
+other=wt.a; [ "$fa" = wt.a ] && other=wt.b
+# a taskbar that stays and watches, while a second one sends the requests
+"$probe" wlrtop 7 > $out/watch 2>&1 &
+pw=$!
+sleep 1.5
+PROBE_ACT=activate:$other "$probe" wlrtop 1 > $out/act 2>&1
+grep -q "requested activate $other" $out/act && ok "the activate request was sent for $other" || bad "act: $(head -3 $out/act)"
+sleep 1
+[ "$(focused_app)" = "$other" ] && ok "$other has the focus after the request" || bad "focus is $(focused_app), wanted $other"
+sleep 1
+grep "wlrtop win .*($other) active=1" $out/watch | tail -1 | grep -q . && ok "the watching taskbar heard that $other became active" || bad "watch: $(grep wlrtop $out/watch | tail -4)"
+PROBE_ACT=close:$other "$probe" wlrtop 1 > $out/cl 2>&1
+wait_gone $other && ok "$other closed after the close request" || bad "$other is still there"
+sleep 1
+grep -q "wlrtop closed .*($other)" $out/watch && ok "the watching taskbar heard that $other closed" || bad "watch: $(grep wlrtop $out/watch | tail -4)"
+wait $pw 2>/dev/null
+"$probe" wlrtop 1 > $out/after 2>&1
+grep -q "($other)" $out/after && bad "the closed window is still listed" || ok "a new taskbar does not hear about the closed window"
+
+kill $pa $pb 2>/dev/null
+echo "== log"; grep -E 'WARN|ERROR' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+grep -q panick "$FD_LOG" && bad "the desktop panicked"
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]

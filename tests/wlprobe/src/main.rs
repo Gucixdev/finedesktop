@@ -19,6 +19,7 @@
 //!   foreign-export  a toplevel that exports itself (xdg-foreign v2) and prints "foreign handle H"
 //!   foreign-import  a toplevel that makes the window with the handle in $PROBE_HANDLE its parent (as a portal's file chooser does)
 //!   wlrcopy   wlr-screencopy of every screen into a shm buffer; prints "wlrcopy N buffer FMT WxH stride S", then "wlrcopy N ready WxH nonblack=P" (percent) or "wlrcopy N failed"; env PROBE_REGION=x,y,w,h (screen 0 only), PROBE_DAMAGE=1 (copy_with_damage), PROBE_TWICE=1 (copy the frame twice: a protocol error), PROBE_BADSIZE=1 (a buffer one pixel too narrow: a protocol error)
+//!   wlrtop    binds wlr-foreign-toplevel-management and prints, once a window is complete (`done`), "wlrtop win TITLE (APP) active=0|1 outputs=N"; "wlrtop closed TITLE (APP)" when it goes; env PROBE_ACT=activate:APP or close:APP sends that request for the window with this app id
 //!   sandbox   makes a security context (what Flatpak does), connects to its socket and lists the globals that sandboxed client sees as "sandbox global NAME"; then closes the context and prints "sandbox socket closed" or "sandbox socket still open"
 //!   gamma-short  the same, but writes a table that is too short: the desktop must answer with a protocol error
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
@@ -34,6 +35,7 @@ use wayland_client::{
 use wayland_protocols_wlr::gamma_control::v1::client::{zwlr_gamma_control_manager_v1, zwlr_gamma_control_v1};
 use wayland_protocols::wp::security_context::v1::client::{wp_security_context_manager_v1, wp_security_context_v1};
 use wayland_protocols_wlr::screencopy::v1::client::{zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1};
+use wayland_protocols_wlr::foreign_toplevel::v1::client::{zwlr_foreign_toplevel_handle_v1, zwlr_foreign_toplevel_manager_v1};
 use wayland_protocols::xdg::foreign::zv2::client::{zxdg_exported_v2, zxdg_exporter_v2, zxdg_imported_v2, zxdg_importer_v2};
 use wayland_protocols::{
     wp::{
@@ -200,7 +202,13 @@ impl Dispatch<xdg_toplevel::XdgToplevel, u32> for App {
     fn event(_: &mut Self, _: &xdg_toplevel::XdgToplevel, e: xdg_toplevel::Event, id: &u32, _: &Connection, _: &QueueHandle<Self>) {
         match e {
             xdg_toplevel::Event::Configure { width, height, .. } => say(&format!("toplevel {id} configure {width}x{height}")),
-            xdg_toplevel::Event::Close => say(&format!("toplevel {id} close")),
+            xdg_toplevel::Event::Close => {
+                say(&format!("toplevel {id} close"));
+                // PROBE_CLOSE_EXIT=1: obey the close request, as a real program does
+                if std::env::var_os("PROBE_CLOSE_EXIT").is_some() {
+                    std::process::exit(0);
+                }
+            }
             _ => {}
         }
     }
@@ -684,6 +692,105 @@ fn sandbox_probe(conn: &Connection) {
     let _ = std::fs::remove_file(&path);
 }
 
+/// One window as wlr-foreign-toplevel-management tells it.
+struct Top {
+    h: zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1,
+    title: String,
+    app: String,
+    active: bool,
+    outputs: i32,
+}
+struct Wt {
+    wins: Vec<Top>,
+}
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Wt {
+    fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+}
+impl Dispatch<zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1, ()> for Wt {
+    fn event(s: &mut Self, _: &zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1, e: zwlr_foreign_toplevel_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zwlr_foreign_toplevel_manager_v1::Event::Toplevel { toplevel } = e {
+            s.wins.push(Top { h: toplevel, title: String::new(), app: String::new(), active: false, outputs: 0 });
+        }
+    }
+    wayland_client::event_created_child!(Wt, zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1, [
+        zwlr_foreign_toplevel_manager_v1::EVT_TOPLEVEL_OPCODE => (zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1, ())
+    ]);
+}
+impl Dispatch<zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1, ()> for Wt {
+    fn event(s: &mut Self, h: &zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1, e: zwlr_foreign_toplevel_handle_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwlr_foreign_toplevel_handle_v1::Event;
+        let Some(i) = s.wins.iter().position(|t| t.h == *h) else { return };
+        match e {
+            Event::Title { title } => s.wins[i].title = title,
+            Event::AppId { app_id } => s.wins[i].app = app_id,
+            Event::OutputEnter { .. } => s.wins[i].outputs += 1,
+            Event::OutputLeave { .. } => s.wins[i].outputs -= 1,
+            // the array holds u32 values; 2 is "activated"
+            Event::State { state } => s.wins[i].active = state.chunks_exact(4).any(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]) == 2),
+            Event::Done => {
+                let t = &s.wins[i];
+                say(&format!("wlrtop win {} ({}) active={} outputs={}", t.title, t.app, t.active as u8, t.outputs));
+            }
+            Event::Closed => {
+                let t = s.wins.remove(i);
+                say(&format!("wlrtop closed {} ({})", t.title, t.app));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn wlrtop_probe(conn: &Connection, secs: u64) {
+    let (globals, mut queue) = registry_queue_init::<Wt>(conn).unwrap();
+    let qh = queue.handle();
+    // a window can only enter an output that this client has bound, as a taskbar does
+    let _outs: Vec<wl_output::WlOutput> = globals
+        .contents()
+        .clone_list()
+        .into_iter()
+        .filter(|g| g.interface == "wl_output")
+        .map(|g| globals.registry().bind(g.name, g.version.min(4), &qh, ()))
+        .collect();
+    let Ok(_mgr) = globals.bind::<zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1, _, _>(&qh, 1..=3, ()) else {
+        say("error: no zwlr_foreign_toplevel_manager_v1");
+        std::process::exit(2);
+    };
+    let mut w = Wt { wins: Vec::new() };
+    queue.roundtrip(&mut w).unwrap();
+    queue.roundtrip(&mut w).unwrap();
+    if let Some((verb, app)) = std::env::var("PROBE_ACT").ok().and_then(|a| a.split_once(':').map(|(v, a)| (v.to_string(), a.to_string()))) {
+        match w.wins.iter().find(|t| t.app == app) {
+            Some(t) => {
+                match verb.as_str() {
+                    "activate" => {
+                        // the request wants a seat; the first one is enough
+                        let seat = globals.contents().clone_list().into_iter().find(|g| g.interface == "wl_seat").map(|g| globals.registry().bind::<wl_seat::WlSeat, _, _>(g.name, 1, &qh, ()));
+                        if let Some(seat) = seat {
+                            t.h.activate(&seat);
+                        }
+                    }
+                    _ => t.h.close(),
+                }
+                say(&format!("wlrtop requested {verb} {app}"));
+            }
+            None => say(&format!("wlrtop no window {app}")),
+        }
+    }
+    let end = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < end {
+        if queue.roundtrip(&mut w).is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+impl Dispatch<wl_output::WlOutput, ()> for Wt {
+    fn event(_: &mut Self, _: &wl_output::WlOutput, _: wl_output::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+impl Dispatch<wl_seat::WlSeat, ()> for Wt {
+    fn event(_: &mut Self, _: &wl_seat::WlSeat, _: wl_seat::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap_or_else(|| "window".into());
@@ -692,6 +799,10 @@ fn main() {
     let conn = Connection::connect_to_env().expect("no Wayland display");
     if mode == "sandbox" {
         sandbox_probe(&conn);
+        return;
+    }
+    if mode == "wlrtop" {
+        wlrtop_probe(&conn, secs);
         return;
     }
     if mode == "wlrcopy" {

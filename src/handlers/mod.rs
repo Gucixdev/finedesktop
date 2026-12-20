@@ -7,6 +7,7 @@ mod xwayland;
 mod capture;
 pub mod gamma;
 pub mod screencopy;
+pub mod toplevel_mgmt;
 pub mod session_lock;
 
 use crate::Desktop;
