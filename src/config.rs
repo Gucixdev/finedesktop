@@ -49,6 +49,8 @@ pub enum Action {
     Open(String),
     /// `win ID close|focus|move [mon=..] [ws=..]`: one window by its id
     Win(String),
+    /// `output rescan`: look at the connectors again (a screen plugged in or out)
+    OutputRescan,
     Close,
     Quit,
     Reload,
@@ -374,6 +376,7 @@ pub fn parse_action(line: &str) -> Result<Action, String> {
         "spawn" if !rest.is_empty() => Action::Spawn(rest.into()),
         "open" if !rest.is_empty() => Action::Open(rest.into()),
         "win" if !rest.is_empty() => Action::Win(rest.into()),
+        "output" if rest == "rescan" => Action::OutputRescan,
         "close" => Action::Close,
         "quit" => Action::Quit,
         "reload" => Action::Reload,

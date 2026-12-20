@@ -27,7 +27,7 @@ use smithay::{
             gles::GlesRenderer,
         },
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
-        udev::{UdevBackend, primary_gpu},
+        udev::{UdevBackend, UdevEvent, primary_gpu},
     },
     desktop::space::{SpaceRenderElements, space_render_elements},
     output::{Mode, Output, PhysicalProperties},
@@ -61,6 +61,10 @@ smithay::backend::renderer::element::render_elements! {
 
 struct Head {
     output: Output,
+    /// the wl_output global of this screen, taken away when it is unplugged
+    global: smithay::reexports::wayland_server::backend::GlobalId,
+    /// the connector it is on: how a rescan knows which screens are still there
+    conn: connector::Handle,
     compositor: Compositor,
     /// when this output was last drawn (for `max_fps`)
     last: std::time::Instant,
@@ -78,6 +82,9 @@ pub struct Drm {
     libinput: Libinput,
     renderer: GlesRenderer,
     drm: DrmDevice,
+    gbm: GbmDevice<DrmDeviceFd>,
+    node: Option<DrmNode>,
+    formats: smithay::backend::allocator::format::FormatSet,
     heads: HashMap<crtc::Handle, Head>,
     cursor: MemoryRenderBuffer,
     cursors: super::cursor::Cursors,
@@ -139,92 +146,6 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
         None => tracing::warn!("linux-dmabuf: no drm node for the gpu; the global is not offered"),
     }
 
-    // outputs: one per connected connector, each on its own free crtc
-    let res = drm.resource_handles()?;
-    let mut used: Vec<crtc::Handle> = Vec::new();
-    let mut heads = HashMap::new();
-    let mut x = 0;
-    for conn in res.connectors() {
-        let Ok(info) = drm.get_connector(*conn, true) else { continue };
-        if info.state() != connector::State::Connected || info.modes().is_empty() {
-            continue;
-        }
-        let Some(crtc) = info
-            .encoders()
-            .iter()
-            .filter_map(|e| drm.get_encoder(*e).ok())
-            .flat_map(|e| res.filter_crtcs(e.possible_crtcs()))
-            .find(|c| !used.contains(c))
-        else {
-            tracing::warn!("no free crtc for {:?}", info.interface());
-            continue;
-        };
-        let name = format!("{}-{}", info.interface().as_str(), info.interface_id());
-        let want = state.config.outputs.iter().find(|o| o.name == name).cloned();
-        if want.as_ref().is_some_and(|o| o.off) {
-            tracing::info!("output {name} is off (config)");
-            continue;
-        }
-        let infos: Vec<outputs::ModeInfo> = info.modes().iter().map(|m| { let w = Mode::from(*m); (w.size.w, w.size.h, w.refresh) }).collect();
-        let chosen = want.as_ref().and_then(|o| o.mode).and_then(|m| outputs::pick_mode(&infos, m));
-        if want.as_ref().is_some_and(|o| o.mode.is_some()) && chosen.is_none() {
-            tracing::warn!("output {name}: the configured mode is not offered, using the preferred one");
-        }
-        let mode = chosen
-            .map(|i| &info.modes()[i])
-            .or_else(|| info.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)))
-            .unwrap_or(&info.modes()[0]);
-        let wl_mode = Mode::from(*mode);
-        let (w, h) = info.size().unwrap_or((0, 0));
-        let output = Output::new(
-            name.clone(),
-            PhysicalProperties { size: (w as i32, h as i32).into(), subpixel: info.subpixel().into(), make: "Unknown".into(), model: "Unknown".into(), serial_number: "Unknown".into() },
-        );
-        let _global = output.create_global::<Desktop>(&state.display_handle);
-        for m in info.modes() {
-            output.add_mode(Mode::from(*m));
-        }
-        output.set_preferred(wl_mode);
-        let at = want.as_ref().and_then(|o| o.pos).unwrap_or((x, 0));
-        let scale = want.as_ref().and_then(|o| o.scale).unwrap_or(1.0);
-        output.change_current_state(Some(wl_mode), None, Some(smithay::output::Scale::Fractional(scale)), Some(at.into()));
-        if want.as_ref().and_then(|o| o.pos).is_none() {
-            x += (wl_mode.size.w as f64 / scale).ceil() as i32;
-        }
-
-        let surface = drm.create_surface(crtc, *mode, &[info.handle()])?;
-        let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
-        let exporter = GbmFramebufferExporter::new(gbm.clone(), node.into());
-        let mut compositor = DrmCompositor::new(
-            &output,
-            surface,
-            None,
-            allocator,
-            exporter,
-            [Fourcc::Argb8888, Fourcc::Abgr8888],
-            render_formats.iter().copied(),
-            drm.cursor_size(),
-            Some(gbm.clone()),
-        )?;
-        tracing::info!("output {name} {}x{}@{} scale {scale}", wl_mode.size.w, wl_mode.size.h, wl_mode.refresh / 1000);
-        used.push(crtc);
-        state.add_output(output.clone());
-        if let Some(v) = want.as_ref().and_then(|o| o.vrr) {
-            use smithay::backend::drm::VrrSupport;
-            match compositor.vrr_supported(info.handle()) {
-                Ok(VrrSupport::NotSupported) | Err(_) if v => tracing::warn!("output {name}: vrr = on, but the screen or the driver has no adaptive sync"),
-                _ => match compositor.use_vrr(v) {
-                    Ok(()) => tracing::info!("output {name}: vrr {}", if v { "on" } else { "off" }),
-                    Err(e) => tracing::warn!("output {name}: vrr: {e}"),
-                },
-            }
-        }
-        heads.insert(crtc, Head { output, compositor, last: std::time::Instant::now(), waiting: false, queued: false, wake: None });
-    }
-    if heads.is_empty() {
-        return Err("no connected output".into());
-    }
-
     // input
     let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
     libinput.udev_assign_seat(&seat).map_err(|_| "libinput: cannot assign seat")?;
@@ -277,6 +198,8 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
                 }
                 d.heads.keys().copied().collect()
             }).unwrap_or_default();
+            // a screen may have been plugged in or out while the VT was elsewhere
+            rescan(state);
             for c in crtcs {
                 handle.insert_source(Timer::from_duration(Duration::from_millis(5)), move |_, _, s| {
                     render(s, c);
@@ -286,15 +209,168 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
         }
     })?;
 
-    // keep the udev context alive for libinput's seat events
-    let _ = UdevBackend::new(&seat)?;
+    // a screen plugged in or out: the kernel says "change" on the card, udev passes it on
+    let udev = UdevBackend::new(&seat)?;
+    let card = node.map(|n| n.dev_id());
+    event_loop.handle().insert_source(udev, move |event, _, state| {
+        if let UdevEvent::Changed { device_id } = event
+            && Some(device_id) == card
+        {
+            // one plug can bring several events; a scan that finds nothing new is cheap
+            rescan(state);
+        }
+    }).map_err(|e| format!("udev: {e}"))?;
 
-    let crtcs: Vec<_> = heads.keys().copied().collect();
-    state.drm = Some(Drm { session, libinput, renderer, drm, heads, cursor: cursor_buffer(), cursors: super::cursor::Cursors::new(), active: true, _drm_token: token });
+    let mut d = Drm { session, libinput, renderer, drm, gbm, node, formats: render_formats, heads: HashMap::new(), cursor: cursor_buffer(), cursors: super::cursor::Cursors::new(), active: true, _drm_token: token };
+    scan(state, &mut d);
+    if d.heads.is_empty() {
+        return Err("no connected output".into());
+    }
+    let crtcs: Vec<_> = d.heads.keys().copied().collect();
+    state.drm = Some(d);
     for c in crtcs {
         render(state, c);
     }
     Ok(())
+}
+
+/// Bring the outputs in line with the connectors: a screen that was plugged in gets an output, a screen that is gone (or
+/// `off` in the config) loses its output and its windows go to a neighbour. The last output is never taken away: a
+/// compositor with no screen has nothing to show an unplugged cable to. True when something changed.
+fn scan(state: &mut Desktop, d: &mut Drm) -> bool {
+    let Ok(res) = d.drm.resource_handles() else { return false };
+    let mut want: Vec<(connector::Handle, connector::Info, String)> = Vec::new();
+    for conn in res.connectors() {
+        let Ok(info) = d.drm.get_connector(*conn, true) else { continue };
+        if info.state() != connector::State::Connected || info.modes().is_empty() {
+            continue;
+        }
+        let name = format!("{}-{}", info.interface().as_str(), info.interface_id());
+        if state.config.outputs.iter().any(|o| o.name == name && o.off) {
+            if !d.heads.values().any(|h| h.conn == *conn) {
+                tracing::info!("output {name} is off (config)");
+            }
+            continue;
+        }
+        want.push((*conn, info, name));
+    }
+    let mut gone: Vec<crtc::Handle> = d.heads.iter().filter(|(_, h)| !want.iter().any(|(c, ..)| *c == h.conn)).map(|(c, _)| *c).collect();
+    let mut changed = drop_heads(state, d, &mut gone);
+    let fresh: Vec<_> = want.iter().filter(|(c, ..)| !d.heads.values().any(|h| h.conn == *c)).collect();
+    for (conn, info, name) in fresh {
+        match bring_up(state, d, *conn, info, name) {
+            Ok(()) => changed = true,
+            Err(e) => tracing::warn!("output {name}: {e}"),
+        }
+    }
+    // a screen swapped for another: the old one could only go once the new one was there
+    changed |= drop_heads(state, d, &mut gone);
+    if !gone.is_empty() {
+        tracing::warn!("the last output is gone from its connector; keeping it");
+    }
+    changed
+}
+
+/// Remove the heads in `gone` while at least one other output stays; what could not go is left in the list.
+fn drop_heads(state: &mut Desktop, d: &mut Drm, gone: &mut Vec<crtc::Handle>) -> bool {
+    let mut any = false;
+    gone.retain(|crtc| {
+        let Some(h) = d.heads.get(crtc) else { return false };
+        if state.mons.len() < 2 || !state.remove_output(&h.output) {
+            return true;
+        }
+        let h = d.heads.remove(crtc).expect("checked above");
+        if let Some(t) = h.wake {
+            state.loop_handle.remove(t);
+        }
+        state.display_handle.remove_global::<Desktop>(h.global);
+        let name = h.output.name();
+        tracing::info!("output {name} unplugged");
+        state.emit(crate::components::hooks::Event::output(&name));
+        any = true;
+        false
+    });
+    any
+}
+
+/// One connected connector becomes an output on a free crtc, with the mode, position, scale and vrr of its `output =` line.
+fn bring_up(state: &mut Desktop, d: &mut Drm, conn: connector::Handle, info: &connector::Info, name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let res = d.drm.resource_handles()?;
+    let used: Vec<crtc::Handle> = d.heads.keys().copied().collect();
+    let crtc = info
+        .encoders()
+        .iter()
+        .filter_map(|e| d.drm.get_encoder(*e).ok())
+        .flat_map(|e| res.filter_crtcs(e.possible_crtcs()))
+        .find(|c| !used.contains(c))
+        .ok_or("no free crtc")?;
+    let want = state.config.outputs.iter().find(|o| o.name == name).cloned();
+    let infos: Vec<outputs::ModeInfo> = info.modes().iter().map(|m| { let w = Mode::from(*m); (w.size.w, w.size.h, w.refresh) }).collect();
+    let chosen = want.as_ref().and_then(|o| o.mode).and_then(|m| outputs::pick_mode(&infos, m));
+    if want.as_ref().is_some_and(|o| o.mode.is_some()) && chosen.is_none() {
+        tracing::warn!("output {name}: the configured mode is not offered, using the preferred one");
+    }
+    let mode = chosen
+        .map(|i| &info.modes()[i])
+        .or_else(|| info.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)))
+        .unwrap_or(&info.modes()[0]);
+    let wl_mode = Mode::from(*mode);
+    let (w, h) = info.size().unwrap_or((0, 0));
+    let output = Output::new(
+        name.to_string(),
+        PhysicalProperties { size: (w as i32, h as i32).into(), subpixel: info.subpixel().into(), make: "Unknown".into(), model: "Unknown".into(), serial_number: "Unknown".into() },
+    );
+    let global = output.create_global::<Desktop>(&state.display_handle);
+    for m in info.modes() {
+        output.add_mode(Mode::from(*m));
+    }
+    output.set_preferred(wl_mode);
+    let scale = want.as_ref().and_then(|o| o.scale).unwrap_or(1.0);
+    // the place comes from `add_output`: the config's `pos=`, or right of the screens that are there
+    output.change_current_state(Some(wl_mode), None, Some(smithay::output::Scale::Fractional(scale)), None);
+
+    let surface = d.drm.create_surface(crtc, *mode, &[info.handle()])?;
+    let allocator = GbmAllocator::new(d.gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
+    let exporter = GbmFramebufferExporter::new(d.gbm.clone(), d.node.into());
+    let mut compositor = DrmCompositor::new(
+        &output,
+        surface,
+        None,
+        allocator,
+        exporter,
+        [Fourcc::Argb8888, Fourcc::Abgr8888],
+        d.formats.iter().copied(),
+        d.drm.cursor_size(),
+        Some(d.gbm.clone()),
+    )?;
+    tracing::info!("output {name} {}x{}@{} scale {scale}", wl_mode.size.w, wl_mode.size.h, wl_mode.refresh / 1000);
+    state.add_output(output.clone());
+    if let Some(v) = want.as_ref().and_then(|o| o.vrr) {
+        use smithay::backend::drm::VrrSupport;
+        match compositor.vrr_supported(info.handle()) {
+            Ok(VrrSupport::NotSupported) | Err(_) if v => tracing::warn!("output {name}: vrr = on, but the screen or the driver has no adaptive sync"),
+            _ => match compositor.use_vrr(v) {
+                Ok(()) => tracing::info!("output {name}: vrr {}", if v { "on" } else { "off" }),
+                Err(e) => tracing::warn!("output {name}: vrr: {e}"),
+            },
+        }
+    }
+    d.heads.insert(crtc, Head { output, global, conn, compositor, last: std::time::Instant::now(), waiting: false, queued: false, wake: None });
+    state.emit(crate::components::hooks::Event::output(name));
+    Ok(())
+}
+
+/// Look at the connectors again (`ctl output rescan`, a udev change, a return to the VT) and redraw what changed.
+pub fn rescan(state: &mut Desktop) -> String {
+    let Some(mut d) = state.drm.take() else { return "error: no DRM backend (a nested window has one fixed screen)".into() };
+    let changed = scan(state, &mut d);
+    state.drm = Some(d);
+    if changed {
+        state.retile();
+        state.bar_dirty = true;
+        kick(state);
+    }
+    format!("ok {} output(s){}", state.mons.len(), if changed { ", changed" } else { "" })
 }
 
 /// Draw after a vblank, but not sooner than `max_fps` allows (0 = at once). The frame lands on a later vblank, so the real rate

@@ -1,0 +1,84 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-hotplug OUTPUTS=2 ./devqemu headless
+# A screen goes away and comes back: the kernel is told by sysfs that the connector of the second monitor is off / on
+# (`status`), and `ctl output rescan` is the nudge a udev change would give. Windows of the screen that left must land on the
+# other one and stay alive, the wl_output global must go, and a window on the returned screen must draw.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+x11=$FD_REPO/target/debug/x11probe
+out=/tmp/probe; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+conn=$(ls -d /sys/class/drm/card*-Virtual-2 2>/dev/null | head -1)
+n_mon() { fd state json | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["monitors"]))'; }
+find_win() { fd state json | python3 -c '
+import json,sys
+want=sys.argv[1]
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]==want and w["geometry"] and w["geometry"][2]>0 and w["geometry"][3]>0:
+            print(m["index"], w["id"], *w["geometry"]); sys.exit()' "$1"; }
+wait_win() { for _ in $(seq 80); do r=$(find_win "$1"); [ -n "$r" ] && { echo "$r"; return; }; sleep 0.1; done; }
+outputs_seen() { WAYLAND_DISPLAY=$sock "$probe" globals 2>/dev/null | grep -c 'wl_output'; }
+
+[ -n "$conn" ] && ok "the connector of monitor 2 is $conn" || { bad "no Virtual-2 connector in sysfs: $(ls /sys/class/drm)"; exit 1; }
+[ "$(n_mon)" = 2 ] && ok "two monitors at the start" || bad "monitors at the start: $(n_mon)"
+[ "$(outputs_seen)" = 2 ] && ok "two wl_output globals at the start" || bad "wl_output globals at the start: $(outputs_seen)"
+
+echo "== a window on each screen"
+fd open mon=left "$probe plain 60 probe.left > $out/left" >/dev/null
+fd open mon=right "$probe plain 60 probe.right > $out/right" >/dev/null
+l=$(wait_win probe.left); r=$(wait_win probe.right); set -- $r
+[ "${l%% *}" = 0 ] && [ "$1" = 1 ] && ok "probe.left on monitor 1, probe.right on monitor 2" || bad "placement: left='$l' right='$r'"
+rid=$2
+
+echo "== monitor 2 is unplugged"
+echo off > $conn/status
+res=$(fd output rescan); echo "$res" | grep -q 'changed' && ok "rescan: $res" || bad "rescan said: $res"
+[ "$(n_mon)" = 1 ] && ok "one monitor left" || bad "monitors after unplug: $(n_mon)"
+[ "$(outputs_seen)" = 1 ] && ok "its wl_output global is gone" || bad "wl_output globals after unplug: $(outputs_seen)"
+p=$(find_win probe.right); set -- $p
+[ -n "$p" ] && [ "$1" = 0 ] && [ "$2" = "$rid" ] && ok "probe.right moved to monitor 1 and lives on (id $2)" || bad "probe.right after unplug: '$p'"
+[ "$(fd output rescan)" = "ok 1 output(s)" ] && ok "a second rescan finds nothing new" || bad "second rescan: $(fd output rescan)"
+kill -0 "$FD_PID" 2>/dev/null && ok "the desktop is still running" || bad "the desktop died"
+g=$(fd state json | python3 -c 'import json,sys; m=json.load(sys.stdin)["monitors"][0]; print(*m["geometry"])')
+[ "$g" = "0 0 1280 720" ] && ok "the remaining monitor is 1280x720 at 0,0" || bad "geometry of the remaining monitor: $g"
+
+echo "== monitor 2 is plugged in again"
+echo on > $conn/status
+res=$(fd output rescan); echo "$res" | grep -q 'changed' && ok "rescan: $res" || bad "rescan said: $res"
+[ "$(n_mon)" = 2 ] && ok "two monitors again" || bad "monitors after replug: $(n_mon)"
+[ "$(outputs_seen)" = 2 ] && ok "two wl_output globals again" || bad "wl_output globals after replug: $(outputs_seen)"
+fd open mon=right "$x11 x11probe 12 > $out/x11b" >/dev/null
+x=$(wait_win x11probe); set -- $x
+[ "$1" = 1 ] && ok "a new window opens on the returned monitor" || bad "new window: '$x'"
+sleep 2
+rm -f "$FD_REPO/.devqemu/shot-done"; touch "$FD_REPO/.devqemu/shot-now"; for _ in $(seq 100); do [ -e "$FD_REPO/.devqemu/shot-done" ] && break; sleep 0.2; done
+share=$(python3 - "$FD_REPO/.devqemu/shot-1.ppm" <<'PY'
+import sys
+d=open(sys.argv[1],"rb").read()
+magic,w,h,mx,rest=d.split(None,4); w,h=int(w),int(h)
+px=rest[-w*h*3:]; n=0
+for i in range(0,len(px),3):
+    if px[i]==0x33 and px[i+1]==0x66 and px[i+2]==0x99: n+=1
+print(n*100//(w*h))
+PY
+)
+[ "${share:-0}" -ge 40 ] 2>/dev/null && ok "the returned screen shows the window (${share}% blue)" || bad "the returned screen shows ${share:-?}% blue"
+
+echo "== both screens report unplugged: the last one stays"
+conn1=$(ls -d /sys/class/drm/card*-Virtual-1 | head -1)
+echo off > $conn1/status; echo off > $conn/status
+fd output rescan >/dev/null
+[ "$(n_mon)" = 1 ] && ok "one output is kept when every connector is gone" || bad "monitors with no connector left: $(n_mon)"
+kill -0 "$FD_PID" 2>/dev/null && ok "the desktop is still running" || bad "the desktop died"
+echo on > $conn1/status; echo on > $conn/status
+fd output rescan >/dev/null
+[ "$(n_mon)" = 2 ] && ok "both are back after the cables return" || bad "monitors after the return: $(n_mon)"
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
+[ "$fails" = 0 ]

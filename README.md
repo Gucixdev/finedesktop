@@ -216,8 +216,15 @@ to do, not from reading their source for this list. "Checked" means looked for i
     the bar and panels are enlarged, not redrawn sharp (raise `font_scale` for crisp text); a client cursor image is scaled by
     the screen but not told its scale; `scale=` is not in the Ekrany menu yet; no real 4K screen or real HiDPI client
     (GTK or Qt at 1.5) was tried. *(idea from GNOME, KDE, COSMIC)*
-12. **Hotplug**: plugging a screen in or out while running; windows of a removed screen must go to another one. Only started
-    on two screens in the VM so far.
+12. **Hotplug** (done 2026-12-20, tested in the VM through `ctl output rescan`): a screen plugged in gets an output; a screen
+    plugged out loses it, its `wl_output` global goes, its layer surfaces get `closed`, its windows move to the same workspace
+    number of the neighbouring screen (a floating one that stood on the lost screen is brought in) and the pointer comes along if
+    it was there. The last output is never taken away. A rescan runs on a udev change of the card, on `ctl output rescan` and
+    when the VT comes back. The VM test unplugs the connector through sysfs, checks windows, globals and a drawn picture after
+    the screen returns, and that the last output stays. Not done: the udev path itself (the guest has no udevd; only the
+    nudge is tested), real monitors and docks, windows do not go back to the screen when it returns, a screen replaced on the
+    same connector between two scans keeps its old mode, a session lock does not cover a screen plugged in while locked
+    (it stays black).
 13. **Gamma / night light** (`wlr-gamma-control`) and a colour temperature timer. *(idea from GNOME, KDE)*
 14. **Portals for file chooser and the rest** (xdg-desktop-portal backend, or the GTK one wired in): Firefox and Godot open files
     through it. *(idea from KDE, GNOME)*
@@ -309,7 +316,7 @@ its own name). `fd-notify hi` is `finedesktop ctl notify hi`. Trash needs no com
   window's app id is known. Example: `rule = firefox ws=2 name=web`. `mon=N` (1-based, as in `ctl state`), `mon=left|right|up|down` (the outermost
   monitor that way) or `mon=OUTPUT` (e.g. `mon=HDMI-A-1`) also picks the monitor: `rule = firefox mon=2 ws=3`; `mon` alone means that monitor's current workspace.
 - **windows by id (for agents)**: `ctl state json` lists every window with `id`, `app`, `title`, `ws`, `geometry`, `focused`; the same
-  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`.
+  `id` is in the events of `ctl subscribe`. `ctl win ID close|focus`, `ctl win ID move [mon=N|left|right|up|down|OUTPUT] [ws=N]`, `ctl output rescan` (look at the connectors again: a screen plugged in or out).
 - **open a window somewhere**: `ctl open [mon=N|left|right|up|down|OUTPUT] [ws=N] [name=T] [tag=a,b] [app=ID] COMMAND` starts COMMAND and puts
   its first new window (with app id `ID`, if given; `*` at the end = prefix) where it says, within 10 s; if that place is
   shown, the focus goes there too. Example: `finedesktop ctl open mon=2 ws=3 name=web firefox`. It wins over restore and

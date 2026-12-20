@@ -471,8 +471,53 @@ impl Desktop {
         let x: i32 = self.mons.iter().filter_map(|m| self.space.output_geometry(&m.output)).map(|g| g.size.w).sum();
         let at = self.config.outputs.iter().find(|o| o.name == output.name()).and_then(|o| o.pos).unwrap_or((x, 0));
         self.space.map_output(&output, at);
+        // the space keeps its own idea of the place: what the clients (grim, popups, xdg-output) are told is the output's state
+        output.change_current_state(None, None, None, Some(at.into()));
         let ws = (0..self.config.workspaces).map(|_| self.new_workspace()).collect();
         self.mons.push(Mon { output, ws, cur: 0, bar: None });
+    }
+
+    /// An output went away (a screen unplugged): its windows go to the same workspace number of a neighbouring screen, its
+    /// layer surfaces are told to close. The last output is never removed. Returns whether it was removed.
+    pub fn remove_output(&mut self, output: &Output) -> bool {
+        let Some(mi) = self.mon_by_output(output) else { return false };
+        if self.mons.len() < 2 {
+            return false;
+        }
+        for l in smithay::desktop::layer_map_for_output(output).layers() {
+            l.layer_surface().send_close();
+        }
+        let gone = self.mons.remove(mi);
+        self.space.unmap_output(output);
+        let to = mi.saturating_sub(1).min(self.mons.len() - 1);
+        if self.focus_mon == mi {
+            self.focus_mon = to;
+        } else if self.focus_mon > mi {
+            self.focus_mon -= 1;
+        }
+        let area = self.usable_area(to);
+        let mut moved = Vec::new();
+        for (wi, ws) in gone.ws.into_iter().enumerate() {
+            moved.extend(ws.clients.into_iter().map(|w| (wi, w)));
+        }
+        for (wi, w) in moved {
+            // a window that stood on the screen that left has no place now: bring it in
+            let lost = self.space.element_geometry(&w).is_some_and(|g| !self.mons.iter().any(|m| self.space.output_geometry(&m.output).is_some_and(|o| o.overlaps(g))));
+            if lost && let Some(a) = &area {
+                self.space.map_element(w.clone(), (a.x + 40, a.y + 40), false);
+            }
+            let k = wi.min(self.mons[to].ws.len() - 1);
+            self.mons[to].ws[k].clients.push(w);
+        }
+        if !self.mons.iter().any(|m| self.space.output_geometry(&m.output).is_some_and(|g| g.to_f64().contains(self.pointer_loc))) {
+            if let Some(g) = self.space.output_geometry(&self.mons[to].output) {
+                self.pointer_loc = ((g.loc.x + g.size.w / 2) as f64, (g.loc.y + g.size.h / 2) as f64).into();
+            }
+        }
+        self.retile();
+        self.refocus();
+        self.bar_dirty = true;
+        true
     }
 
     pub fn mon_by_output(&self, o: &Output) -> Option<usize> {
@@ -1094,6 +1139,7 @@ impl Desktop {
             Action::Spawn(cmd) => crate::keys::spawn(&cmd),
             Action::Open(spec) => return self.open_window(&spec),
             Action::Win(arg) => return self.win_cmd(&arg),
+            Action::OutputRescan => return crate::components::compositor_drm::rescan(self),
             Action::Close => {
                 if let Some(w) = self.focused().map(|(_, w)| w.clone()) {
                     self.tmux_kill_for(&w);
