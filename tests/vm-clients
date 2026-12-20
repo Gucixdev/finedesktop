@@ -1,0 +1,118 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: cargo build -p wlprobe && OUTPUTS=2 SCRIPT=tests/vm-clients ./devqemu headless
+# Real Wayland clients (tests/wlprobe) against two virtual monitors: a dialog and a popup on the second screen, the pointer
+# lock with real input from qemu, the cursor shape, the protocols on offer. Exit 0 when every check held.
+fails=0
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); [ -n "$dump" ] && { echo "--- $dump:"; sed "s/^/    /" "$out/$dump" 2>/dev/null | tail -15; }; }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+out=/tmp/probe
+mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+
+# input from the host: monitor commands (sendkey ...) or QMP lines, one a line; waits until the host has sent them
+abs() { hmp "{\"execute\":\"input-send-event\",\"arguments\":{\"device\":\"gpu\",\"head\":0,\"events\":[{\"type\":\"abs\",\"data\":{\"axis\":\"x\",\"value\":$1}},{\"type\":\"abs\",\"data\":{\"axis\":\"y\",\"value\":$2}}]}}"; }
+rel() { hmp "{\"execute\":\"input-send-event\",\"arguments\":{\"device\":\"gpu\",\"head\":0,\"events\":[{\"type\":\"rel\",\"data\":{\"axis\":\"x\",\"value\":$1}},{\"type\":\"rel\",\"data\":{\"axis\":\"y\",\"value\":$2}}]}}"; }
+hmp() {
+  local f=$FD_REPO/.devqemu
+  mv -f "$f/hmp-done" "$f/hmp-old" 2>/dev/null
+  printf '%s\n' "$@" >"$f/hmp-tmp" && mv "$f/hmp-tmp" "$f/hmp-req"
+  for _ in $(seq 100); do [ -e "$f/hmp-done" ] && return; sleep 0.1; done
+}
+# one line of `ctl state json` for a window of app $1: "MONITOR ID X Y W H" (MONITOR is its index), or nothing
+find_win() { fd state json | python3 -c '
+import json,sys
+want=sys.argv[1]
+for m in json.load(sys.stdin)["monitors"]:
+    for w in m["windows"]:
+        if w["app"]==want and w["geometry"]:
+            print(m["index"], w["id"], *w["geometry"]); sys.exit()' "$1"; }
+mon_geo() { fd state json | python3 -c '
+import json,sys
+m=json.load(sys.stdin)["monitors"][int(sys.argv[1])]; print(*m["geometry"])' "$1"; }
+wait_win() { for _ in $(seq 80); do r=$(find_win "$1"); [ -n "$r" ] && { echo "$r"; return; }; sleep 0.1; done; }
+wait_line() { for _ in $(seq 80); do grep -q "$2" "$out/$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+
+echo "== globals"
+WAYLAND_DISPLAY=$sock "$probe" globals >$out/globals
+for g in wp_viewporter wp_single_pixel_buffer_manager_v1 zwp_relative_pointer_manager_v1 zwp_pointer_constraints_v1 xdg_activation_v1 wp_cursor_shape_manager_v1; do
+  grep -q "^global $g " $out/globals && ok "global $g" || bad "global $g is not offered"
+done
+
+echo "== a dialog of a window on the second screen stays on the second screen"
+fd open mon=right "$probe dialog 8 probe.parent > $out/dialog" >/dev/null
+p=$(wait_win probe.parent); set -- $p
+[ "$1" = 1 ] && ok "the parent opened on monitor 2" || bad "the parent is on monitor '$1'"
+c=$(wait_win probe.child); set -- $c; cmon=$1; cw=$5; ch=$6
+if [ -n "$c" ]; then
+  [ "$cmon" = 1 ] && ok "the dialog is on monitor 2 too" || bad "the dialog is on monitor $cmon, its parent on 2"
+  [ "$cw" = 160 ] && [ "$ch" = 100 ] && ok "the dialog floats at its own size (${cw}x${ch})" || bad "the dialog was resized to ${cw}x${ch}"
+else bad "the dialog never appeared"; fi
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+echo "== a popup with a grab on the second screen is placed on the second screen (pushed over the right edge)"
+fd open mon=right "ANCHOR_X=1200 $probe popup 8 probe.menu > $out/popup" >/dev/null
+p=$(wait_win probe.menu)
+wait_line popup 'popup geometry' || true
+geo=$(grep -m1 'popup geometry' $out/popup)
+echo "window: $p; popup: $geo"
+if [ -n "$geo" ]; then
+  res=$(fd state json | python3 -c '
+import json,sys
+w=sys.argv[1].split(); mon=int(w[0]); px,py=int(w[2]),int(w[3]); g=sys.argv[2].split(); rx,ry,rw,rh=map(int,g[2:6])
+mx,my,mw,mh=json.load(sys.stdin)["monitors"][mon]["geometry"]; ax,ay=px+rx,py+ry
+print("in" if mx<=ax and ax+rw<=mx+mw and my<=ay and ay+rh<=my+mh else "out", ax,ay,rw,rh,"monitor",mx,my,mw,mh)' "$p" "$geo")
+  case $res in in*) ok "the popup lies inside its own monitor ($res)";; *) bad "the popup leaves its own monitor ($res)";; esac
+  grep -q popup_done $out/popup && bad "the popup was dismissed at once (the grab was refused)" || ok "the grab was accepted (no popup_done)"
+else bad "no popup configure arrived"; fi
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+echo "== a popup with a grab on the second screen is placed on the second screen (a window on the FIRST screen, pushed over its right edge: the popup must not jump to the second screen)"
+fd open mon=left "ANCHOR_X=1200 $probe popup 8 probe.menu2 > $out/popup2" >/dev/null
+p=$(wait_win probe.menu2)
+wait_line popup2 'popup geometry' || true
+geo=$(grep -m1 'popup geometry' $out/popup2)
+echo "window: $p; popup: $geo"
+if [ -n "$geo" ]; then
+  res=$(fd state json | python3 -c '
+import json,sys
+w=sys.argv[1].split(); mon=int(w[0]); px,py=int(w[2]),int(w[3]); g=sys.argv[2].split(); rx,ry,rw,rh=map(int,g[2:6])
+mx,my,mw,mh=json.load(sys.stdin)["monitors"][mon]["geometry"]; ax,ay=px+rx,py+ry
+print("in" if mx<=ax and ax+rw<=mx+mw and my<=ay and ay+rh<=my+mh else "out", ax,ay,rw,rh,"monitor",mx,my,mw,mh)' "$p" "$geo")
+  case $res in in*) ok "the popup lies inside its own monitor ($res)";; *) bad "the popup leaves its own monitor ($res)";; esac
+  grep -q popup_done $out/popup2 && bad "the popup was dismissed at once (the grab was refused)" || ok "the grab was accepted (no popup_done)"
+else bad "no popup configure arrived"; fi
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+echo "== pointer lock and relative motion with real input"; dump=lock
+fd open mon=left "$probe lock 10 probe.lock > $out/lock" >/dev/null
+p=$(wait_win probe.lock); set -- $p
+# the pointer goes to the middle of the window: an absolute move on the tablet (0..32767) is mapped over the focused monitor
+mxy=$(fd state json | python3 -c '
+import json,sys
+wx,wy,ww,wh=map(int,sys.argv[1:5]); mon=json.load(sys.stdin)["monitors"][int(sys.argv[5])]["geometry"]
+print(int((wx+ww/2-mon[0])*32767/mon[2]), int((wy+wh/2-mon[1])*32767/mon[3]))' "$3" "$4" "$5" "$6" "$1")
+abs ${mxy% *} ${mxy#* }; sleep 0.5
+echo "pointer is at $(fd state json | python3 -c 'import json,sys; print(json.load(sys.stdin)["pointer"])'), the window is at $3,$4 ${5}x${6}"
+wait_line lock 'pointer enter' && ok "the pointer entered the window" || bad "no pointer enter"
+wait_line lock 'keyboard enter' && ok "the window has the keyboard" || bad "no keyboard enter"
+wait_line lock '^locked' && ok "the lock was granted" || bad "no 'locked' event"
+rel 40 30; rel 40 30
+sleep 1
+grep -q '^relative' $out/lock && ok "relative motion arrived: $(grep -m1 '^relative' $out/lock)" || bad "no relative motion while locked"
+n_before=$(grep -c '^pointer motion' $out/lock)
+rel -300 -300; sleep 1
+echo "pointer motion lines: $n_before before, $(grep -c '^pointer motion' $out/lock) after a further move"
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+echo "== cursor shape"; dump=cursor
+fd open mon=left "$probe cursor 6 probe.cursor > $out/cursor" >/dev/null
+p=$(wait_win probe.cursor); set -- $p
+abs 8000 8000
+wait_line cursor 'cursor shape requested' && ok "a client can ask for a cursor shape" || bad "the client could not ask for a cursor shape: $(cat $out/cursor | tail -2)"
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+dump=; echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || echo "$fails check(s) FAILED"
+[ "$fails" = 0 ]

@@ -256,6 +256,26 @@ impl Desktop {
         }
     }
 
+    /// A window that appears, closes or changes size under a pointer that does not move changes what is under it. Tell the
+    /// clients (enter/leave) the way a move would, or they only learn of it at the next movement.
+    pub fn refresh_pointer_focus(&mut self) {
+        let Some(pointer) = self.seat.get_pointer() else { return };
+        if pointer.is_grabbed() || self.login.is_some() {
+            return;
+        }
+        let pos = self.pointer_loc;
+        let under = self.surface_under(pos);
+        if under.as_ref().map(|u| &u.0) == pointer.current_focus().as_ref() {
+            return;
+        }
+        let time = smithay::backend::input::InputTime::now();
+        pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+        pointer.frame(self);
+        if let Some(s) = pointer.current_focus() {
+            self.activate_lock(&s, &pointer);
+        }
+    }
+
     /// Lock the pointer to `surface` when it asked for it and has both pointer and keyboard focus.
     pub fn activate_lock(&mut self, surface: &WlSurface, pointer: &smithay::input::pointer::PointerHandle<Self>) {
         use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint};

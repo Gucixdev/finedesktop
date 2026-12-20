@@ -28,6 +28,8 @@ pub fn denied(deny: &[String], line: &str) -> bool {
     match word {
         "open" => has("spawn"),
         "prefer" => has("spawn") && w.nth(1).is_some(),
+        // the menu runs what is selected: with `spawn` denied only the verbs that look or open and close are left
+        "menu" => has("spawn") && !matches!(w.next().unwrap_or(""), "" | "noop" | "toggle" | "open" | "close" | "view" | "list" | "launch" | "run"),
         "win" => has("close") && w.any(|a| a == "close"),
         "set" => w.find(|a| *a != "-s").is_some_and(|k| k == "ctl_deny" || (has("spawn") && COMMAND_KEYS.contains(&k))),
         _ => false,
@@ -62,6 +64,14 @@ mod tests {
         // a list without spawn does not block the command keys, only its own
         let quit = vec!["quit".to_string()];
         assert!(!denied(&quit, "set bind Mod+x spawn foot") && denied(&quit, "set ctl_deny"));
+        // the menu starts programs too: with spawn denied it can be looked at, opened and closed, not driven
+        for line in ["menu pick 2", "menu key enter", "menu type foot", "menu tab 1"] {
+            assert!(denied(&spawn, line), "{line}");
+            assert!(!denied(&["quit".to_string()], line), "{line}");
+        }
+        for line in ["menu", "menu toggle", "menu open apps", "menu close", "menu view", "menu list", "menu launch"] {
+            assert!(!denied(&spawn, line), "{line}");
+        }
         assert!(denied(&["close".to_string()], "win 12 close") && !denied(&["close".to_string()], "win 12 focus"));
     }
 }

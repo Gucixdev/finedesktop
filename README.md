@@ -163,17 +163,21 @@ smithay, so its code is a close reference) and MATE are marked *(idea from ...)*
 to do, not from reading their source for this list. "Checked" means looked for in this source (2026-12-20), not run.
 
 **P0 - broken or unproven for daily use**
-1. **Popups and dialogs of Godot and Firefox on two screens**: `adopt_by_parent` and the output choice in `unconstrain_popup`
-   have unit tests only. Needs a client that makes dialogs with a parent and popups with a grab (zenity, a small own client)
-   in `tests/vm-two-monitors`. Check `is_dialog` (a window with `min_size == max_size` is a dialog; a fixed-size Godot window
-   must not float) and the early `return`s in `grab()` (a popup left without a grab does not close on a click outside).
+1. ~~Popups and dialogs on two screens~~ **done, run in the VM** (`tests/vm-clients`, a real client `tests/wlprobe`): a dialog
+   (child toplevel) stays on the screen of its parent at its own size, a popup stays on the screen of its window even when it
+   is pushed over the edge towards the other screen (both directions), and a refused grab now answers `popup_done`. Not run
+   yet: Godot and Firefox themselves. `is_dialog` is kept as designed (a window with `min_size == max_size` floats).
 2. **Verify on the real machine** (the user's own session, never a test on it): `nvidia-drm.modeset=1`, a Vulkan or EGL client
    with `linux-dmabuf offered` in the log, `tearing = on`, `vrr=on` on the DP screen, direct scanout of a fullscreen client.
    The VM has software GL and one virtual GPU, so none of this is shown by it.
-3. **Pointer lock in a real client** (Godot mouse capture, a game): the code is in, only the globals are tested.
-4. **`ctl menu` can start a program even with `ctl_deny = spawn`** (known hole, see above).
-5. **Client cursors**: `cursor_image` is an empty handler (checked), so what a client asks for (hand, text bar, resize arrows)
-   is not drawn; add `wp_cursor_shape` and XCursor themes, and hide the cursor while typing.
+3. ~~Pointer lock in a real client~~ **done, run in the VM** with real input from qemu: the lock is granted once the window has
+   the pointer and the keyboard, relative motion arrives, the absolute pointer stands still. The pointer focus is also refreshed
+   after the layout moves a window under a pointer that does not move (before, the window learned of it at the next movement).
+4. ~~`ctl menu` starts a program with `ctl_deny = spawn`~~ **done** (unit test): with `spawn` denied `menu` may look, open and
+   close, not `pick`, `key`, `type` or `tab`.
+5. **Client cursors**, half done: `wp_cursor_shape_manager_v1` is offered, `cursor_image` keeps what the client asked, a client
+   that hides the cursor or draws its own (a surface with a hotspot) is honoured. Left: the shape is still drawn as the one
+   built-in arrow, so XCursor themes (hand, text bar, resize arrows) and hiding the cursor while typing are open.
 
 **P1 - what other desktops have and programs expect** (all checked: absent from the source)
 6. **XWayland** (smithay `xwayland` + an XWM): Steam, Wine, most games, old toolkits. The largest single gap.

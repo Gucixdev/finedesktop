@@ -24,4 +24,4 @@ default-features = false
 features = ["backend_winit", "wayland_frontend", "desktop", "backend_drm", "backend_gbm", "backend_libinput", "backend_udev", "backend_session_libseat", "renderer_gl"]
 
 [workspace]
-members = ["engine"]
+members = ["engine", "tests/wlprobe"]

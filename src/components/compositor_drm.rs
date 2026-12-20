@@ -2,7 +2,7 @@
 //! One GPU, every connected connector becomes an output laid out left to right, GLES rendering,
 //! software cursor. Sessions come from libseat (seatd/logind), so VT switching works.
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, sync::Mutex, time::Duration};
 
 use smithay::{
     backend::{
@@ -21,7 +21,7 @@ use smithay::{
         renderer::{
             element::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
-                surface::WaylandSurfaceRenderElement,
+                surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
                 Kind,
             },
             gles::GlesRenderer,
@@ -37,7 +37,9 @@ use smithay::{
         input::Libinput,
         rustix::fs::OFlags,
     },
-    utils::{DeviceFd, Transform},
+    input::pointer::{CursorImageAttributes, CursorImageStatus},
+    utils::{DeviceFd, IsAlive, Transform},
+    wayland::compositor::with_states,
 };
 
 use crate::{components::outputs, Desktop};
@@ -52,6 +54,7 @@ type Compositor = DrmCompositor<
 smithay::backend::renderer::element::render_elements! {
     pub Elem<=GlesRenderer>;
     Cursor = MemoryRenderBufferRenderElement<GlesRenderer>,
+    ClientCursor = WaylandSurfaceRenderElement<GlesRenderer>,
     Overlay = super::bar::Ov,
     Space = SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
 }
@@ -342,6 +345,7 @@ pub fn kick(state: &mut Desktop) {
 /// per wake-up at most, and none when nothing happened. A change that lands in the same turn as a draw but is dispatched
 /// after it waits for the next wake-up (the clock ticks every second).
 pub fn turn(state: &mut Desktop) {
+    state.refresh_pointer_focus();
     if !std::mem::take(&mut state.drawn) {
         kick(state);
     }
@@ -390,10 +394,27 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
     let mut elements: Vec<Elem> = Vec::new();
     if !locked && geo.to_f64().contains(pointer) {
         let at = (pointer - geo.loc.to_f64()).to_physical(1.0);
-        if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
-            &mut d.renderer, at, &d.cursor, None, None, None, Kind::Cursor,
-        ) {
-            elements.push(e.into());
+        match &state.cursor_status {
+            // a client that hides the cursor (a game, a video, a lock)
+            CursorImageStatus::Hidden => {}
+            // a client that draws its own cursor: its surface, moved by the hotspot
+            CursorImageStatus::Surface(surface) if surface.alive() => {
+                let hot = with_states(surface, |s| {
+                    s.data_map.get::<Mutex<CursorImageAttributes>>().map(|a| a.lock().unwrap().hotspot).unwrap_or_default()
+                });
+                let at = at - hot.to_f64().to_physical(1.0);
+                elements.extend(
+                    render_elements_from_surface_tree::<_, Elem>(&mut d.renderer, surface, at.to_i32_round(), 1.0, 1.0, Kind::Cursor),
+                );
+            }
+            // a shape by name (cursor-shape), or the default: the built-in arrow
+            _ => {
+                if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
+                    &mut d.renderer, at, &d.cursor, None, None, None, Kind::Cursor,
+                ) {
+                    elements.push(e.into());
+                }
+            }
         }
     }
     let ov = super::bar::overlay(state, &mut d.renderer, &output);

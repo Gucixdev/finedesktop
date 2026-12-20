@@ -137,15 +137,18 @@ impl XdgShellHandler for Desktop {
     }
 
     /// A menu or a drop-down list: it takes the keyboard and the pointer until a click outside (or Esc) dismisses it.
+    /// A popup asks for the grab (menus, combo boxes). A grab that cannot be given is answered with `popup_done`, as the
+    /// protocol says, so the client closes the menu instead of waiting for input that never comes (Firefox, Godot).
     fn grab(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
-        let Some(seat) = Seat::<Desktop>::from_resource(&seat) else { return };
-        let kind = PopupKind::Xdg(surface);
-        let Ok(root) = find_popup_root_surface(&kind) else { return };
-        let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
+        let refuse = |s: &PopupSurface| s.send_popup_done();
+        let Some(seat) = Seat::<Desktop>::from_resource(&seat) else { return refuse(&surface) };
+        let kind = PopupKind::Xdg(surface.clone());
+        let Ok(root) = find_popup_root_surface(&kind) else { return refuse(&surface) };
+        let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return refuse(&surface) };
         if let Some(keyboard) = seat.get_keyboard() {
             if keyboard.is_grabbed() && !(keyboard.has_grab(serial) || keyboard.has_grab(grab.previous_serial().unwrap_or(serial))) {
                 grab.ungrab(PopupUngrabStrategy::All);
-                return;
+                return refuse(&surface);
             }
             keyboard.set_focus(self, grab.current_grab(), serial);
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
@@ -153,7 +156,7 @@ impl XdgShellHandler for Desktop {
         if let Some(pointer) = seat.get_pointer() {
             if pointer.is_grabbed() && !(pointer.has_grab(serial) || pointer.has_grab(grab.previous_serial().unwrap_or_else(|| grab.serial()))) {
                 grab.ungrab(PopupUngrabStrategy::All);
-                return;
+                return refuse(&surface);
             }
             pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
         }

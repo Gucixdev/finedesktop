@@ -129,19 +129,33 @@ if [ "$cmd" = headless ] && [ "$outputs" -gt 1 ]; then
 fi
 if [ -n "$script" ]; then
   # the guest asks for a screenshot of every head by touching shot-now in the shared folder
-  rm -f "$work"/shot-*; ( while [ ! -e "$work/shot-now" ]; do sleep 0.2; done
+  rm -f "$work"/shot-* "$work/rc"; ( while [ ! -e "$work/shot-now" ]; do [ -e "$work/rc" ] && exit; sleep 0.2; done
     for i in $(seq 0 $((outputs-1))); do printf 'screendump %s -f png gpu %s\n' "$work/shot-$i.png" "$i" | socat - "UNIX-CONNECT:$work/mon.sock" >>"$work/shot.log" 2>&1; done
     sleep 1; touch "$work/shot-done" ) &
+  # the guest sends monitor commands (sendkey ...) and QMP input events the same way: it writes them, one a line, to hmp-req
+  # and waits for hmp-done; qemu has a virtio keyboard, tablet and mouse, so they arrive as real input
+  rm -f "$work"/hmp-*; ( while [ ! -e "$work/rc" ]; do
+    if [ -e "$work/hmp-req" ]; then
+      mv "$work/hmp-req" "$work/hmp-run"
+      while IFS= read -r l; do
+        case $l in
+          # a line that starts with { is a QMP command (input-send-event with device=gpu head=0: the tablet and the mouse are bound to that head, so the events reach them and not the PS/2 mouse)
+          "{"*) printf '%s\n%s\n' '{"execute":"qmp_capabilities"}' "$l" | socat -t1 - "UNIX-CONNECT:$work/qmp.sock" >>"$work/shot.log" 2>&1 ;;
+          *) printf '%s\n' "$l" | socat - "UNIX-CONNECT:$work/mon.sock" >>"$work/shot.log" 2>&1 ;;
+        esac; sleep 0.05
+      done <"$work/hmp-run"
+      touch "$work/hmp-done"
+    fi; sleep 0.05; done ) &
 fi
 args=(-enable-kvm -cpu host -smp 4 -m "$mem"
   -kernel "/usr/lib/modules/$kver/vmlinuz" -initrd "$work/initrd.img"
   -append "console=ttyS0 loglevel=3 fd.mode=$fdmode fd.repo=$rel${script:+ fd.script=$script}${BIN:+ fd.bin=$BIN}"
   -fsdev local,id=root,path=/,security_model=none,readonly=on -device virtio-9p-pci,fsdev=root,mount_tag=root
   -fsdev local,id=fd,path="$share",security_model=none -device virtio-9p-pci,fsdev=fd,mount_tag=fd
-  -device "virtio-vga,id=gpu,xres=${res%x*},yres=${res#*x},edid=off,max_outputs=$outputs" -device virtio-keyboard-pci -device virtio-tablet-pci
-  -display "$disp" -serial "$serial" -monitor "unix:$work/mon.sock,server,nowait" -name finedesktop-dev)
+  -device "virtio-vga,id=gpu,xres=${res%x*},yres=${res#*x},edid=off,max_outputs=$outputs" -device virtio-keyboard-pci -device virtio-tablet-pci,id=tablet0,display=gpu,head=0 -device virtio-mouse-pci,id=mouse0,display=gpu,head=0
+  -display "$disp" -serial "$serial" -monitor "unix:$work/mon.sock,server,nowait" -qmp "unix:$work/qmp.sock,server,nowait" -name finedesktop-dev)
 if [ "$cmd" = diag ]; then timeout 60 qemu-system-x86_64 "${args[@]}" || true; cat "$work/serial.log"
 elif [ -n "$script" ]; then
-  rm -f "$work/rc"; timeout 120 qemu-system-x86_64 "${args[@]}" || true; cat "$work/serial.log"
+  timeout 240 qemu-system-x86_64 "${args[@]}" || true; cat "$work/serial.log"
   [ "$(cat "$work/rc" 2>/dev/null)" = "[guest] rc=0" ]
 else exec qemu-system-x86_64 "${args[@]}"; fi

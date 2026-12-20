@@ -1,0 +1,12 @@
+[package]
+name = "wlprobe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A tiny Wayland client the desktop's VM tests drive: a dialog with a parent, a popup with a grab, a pointer lock, a cursor shape."
+
+# dev only, none of it is new: the desktop already has all three through smithay and winit (in Cargo.lock, MIT or Apache-2.0)
+[dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+libc = "0.2"

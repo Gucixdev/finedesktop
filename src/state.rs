@@ -118,6 +118,9 @@ pub struct Desktop {
     pub relative_pointer_state: smithay::wayland::relative_pointer::RelativePointerManagerState,
     pub pointer_constraints_state: smithay::wayland::pointer_constraints::PointerConstraintsState,
     pub xdg_activation_state: smithay::wayland::xdg_activation::XdgActivationState,
+    pub cursor_shape_state: smithay::wayland::cursor_shape::CursorShapeManagerState,
+    /// what the client under the pointer asked the cursor to look like (cursor-shape, wl_pointer.set_cursor)
+    pub cursor_status: smithay::input::pointer::CursorImageStatus,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
     pub launchsup: crate::components::launchproc::Supervisor,
@@ -176,6 +179,7 @@ impl Desktop {
         let relative_pointer_state = smithay::wayland::relative_pointer::RelativePointerManagerState::new::<Self>(&dh);
         let pointer_constraints_state = smithay::wayland::pointer_constraints::PointerConstraintsState::new::<Self>(&dh);
         let xdg_activation_state = smithay::wayland::xdg_activation::XdgActivationState::new::<Self>(&dh);
+        let cursor_shape_state = smithay::wayland::cursor_shape::CursorShapeManagerState::new::<Self>(&dh);
         let layer_shell_state = smithay::wayland::shell::wlr_layer::WlrLayerShellState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let popups = PopupManager::default();
@@ -270,6 +274,8 @@ impl Desktop {
             relative_pointer_state,
             pointer_constraints_state,
             xdg_activation_state,
+            cursor_shape_state,
+            cursor_status: smithay::input::pointer::CursorImageStatus::default_named(),
             barsup: Default::default(),
             launchsup: Default::default(),
             desksup: Default::default(),
@@ -1158,10 +1164,11 @@ impl Desktop {
         }
         let page = self.welcome.page().map(|p| p.title.clone()).unwrap_or_default();
         format!(
-            "{{\"theme\":{},\"menu\":{},\"welcome\":{},\"monitors\":[{}]}}",
+            "{{\"theme\":{},\"menu\":{},\"welcome\":{},\"pointer\":[{},{}],\"monitors\":[{}]}}",
             json_str(&self.config.theme.name),
             self.menu.is_some(),
             json_str(&page),
+            self.pointer_loc.x.round(), self.pointer_loc.y.round(),
             mons.join(","),
         )
     }
