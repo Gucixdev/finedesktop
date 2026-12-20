@@ -138,6 +138,9 @@ pub struct Desktop {
     pub idle_notifier_state: smithay::wayland::idle_notify::IdleNotifierState<Desktop>,
     /// keyboard-shortcuts-inhibit: a game or a remote desktop asks for keys the desktop would keep for itself
     pub shortcuts_inhibit_state: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
+    /// ext-foreign-toplevel-list: every window of the desktop, for panels, task switchers and agents (kept in step by `diff_events`)
+    pub foreign_list_state: smithay::wayland::foreign_toplevel_list::ForeignToplevelListState,
+    pub foreign: std::collections::HashMap<u32, smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle>,
     pub sess_lock: Option<crate::handlers::session_lock::SessLock>,
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
     pub copy_frames: Vec<(smithay::output::Output, smithay::wayland::image_copy_capture::Frame)>,
@@ -227,6 +230,7 @@ impl Desktop {
         let screencopy = config.screencopy;
         let idle_notifier_state = smithay::wayland::idle_notify::IdleNotifierState::new(&dh, event_loop.handle());
         let shortcuts_inhibit_state = smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState::new::<Self>(&dh);
+        let foreign_list_state = smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new::<Self>(&dh);
         let session_lock_state = smithay::wayland::session_lock::SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
         let output_capture_source =
@@ -316,6 +320,8 @@ impl Desktop {
             session_lock_state,
             idle_notifier_state,
             shortcuts_inhibit_state,
+            foreign_list_state,
+            foreign: Default::default(),
             sess_lock: None,
             copy_sessions: Vec::new(),
             copy_frames: Vec::new(),
@@ -583,6 +589,9 @@ impl Desktop {
         }
         let gone: Vec<u32> = self.known.keys().filter(|id| !alive.contains_key(id)).copied().collect();
         for id in gone {
+            if let Some(h) = self.foreign.remove(&id) {
+                h.send_closed();
+            }
             let (app, title) = self.known.remove(&id).unwrap_or_default();
             self.names.remove(&id);
             self.ruled.remove(&id);
@@ -593,6 +602,27 @@ impl Desktop {
         for (id, (app, title)) in alive {
             if self.known.get(&id).is_some_and(|(_, t)| *t != title) {
                 self.emit(Event::title(id, &app, &title));
+            }
+            // the same list for programs on the Wayland socket
+            match self.foreign.get(&id) {
+                None => {
+                    let h = self.foreign_list_state.new_toplevel::<Self>(title.clone(), app.clone());
+                    self.foreign.insert(id, h);
+                }
+                Some(h) => {
+                    let (mut changed, ) = (false,);
+                    if h.title() != title {
+                        h.send_title(&title);
+                        changed = true;
+                    }
+                    if h.app_id() != app {
+                        h.send_app_id(&app);
+                        changed = true;
+                    }
+                    if changed {
+                        h.send_done();
+                    }
+                }
             }
             self.known.insert(id, (app, title));
         }

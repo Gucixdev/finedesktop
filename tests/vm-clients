@@ -38,7 +38,7 @@ wait_line() { for _ in $(seq 80); do grep -q "$2" "$out/$1" 2>/dev/null && retur
 
 echo "== globals"
 WAYLAND_DISPLAY=$sock "$probe" globals >$out/globals
-for g in wp_viewporter wp_single_pixel_buffer_manager_v1 zwp_relative_pointer_manager_v1 zwp_pointer_constraints_v1 xdg_activation_v1 wp_cursor_shape_manager_v1 ext_session_lock_manager_v1 ext_idle_notifier_v1 zwp_keyboard_shortcuts_inhibit_manager_v1; do
+for g in wp_viewporter wp_single_pixel_buffer_manager_v1 zwp_relative_pointer_manager_v1 zwp_pointer_constraints_v1 xdg_activation_v1 wp_cursor_shape_manager_v1 ext_session_lock_manager_v1 ext_idle_notifier_v1 zwp_keyboard_shortcuts_inhibit_manager_v1 ext_foreign_toplevel_list_v1; do
   grep -q "^global $g " $out/globals && ok "global $g" || bad "global $g is not offered"
 done
 
@@ -209,6 +209,15 @@ wait_line inhibit '^inhibit inactive' && ok "Super+Alt+Escape takes the keys bac
 hmp "sendkey meta_l-q"; sleep 1.5
 wait_line inhibit 'toplevel 0 close' && ok "after that Super+Q asks the window to close again" || bad "Super+Q does nothing after the escape"
 fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+echo "== window list for other programs (ext-foreign-toplevel-list)"; dump=list
+WAYLAND_DISPLAY=$sock "$probe" toplevels 14 probe.list >$out/list 2>&1 &
+listpid=$!
+wait_line list '^list app probe.list' || bad "the list client did not even see its own window"
+fd open mon=right "$probe window 5 probe.other > $out/other" >/dev/null
+wait_line list '^list app probe.other' && ok "a new window shows up in the list" || bad "the new window never reached the list"
+wait_line list '^list closed' && ok "when the window goes, the list says closed" || bad "no closed for the gone window"
+wait $listpid 2>/dev/null
 
 dump=; echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
 [ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }

@@ -8,6 +8,7 @@
 //!   cursor    a toplevel that asks for the "pointer" cursor shape when the pointer enters it
 //!   inhibit   a toplevel that asks to inhibit the compositor's keyboard shortcuts once it has the keyboard
 //!   idle      asks ext-idle-notify for a notification after 2 s without input, prints idled / resumed
+//!   toplevels binds ext-foreign-toplevel-list and prints what it hears: "list toplevel TITLE (APP)" and "list closed"
 //!   locker    locks the session (ext-session-lock) with a dark red surface on every monitor, unlocks after SECONDS
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
 
@@ -27,6 +28,7 @@ use wayland_protocols::{
     },
     xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base},
     wp::keyboard_shortcuts_inhibit::zv1::client::{zwp_keyboard_shortcuts_inhibit_manager_v1, zwp_keyboard_shortcuts_inhibitor_v1},
+    ext::foreign_toplevel_list::v1::client::{ext_foreign_toplevel_handle_v1, ext_foreign_toplevel_list_v1},
     ext::idle_notify::v1::client::{ext_idle_notification_v1, ext_idle_notifier_v1},
     ext::session_lock::v1::client::{ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1},
 };
@@ -61,6 +63,7 @@ struct App {
     inhibit_mgr: Option<zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1>,
     idle_mgr: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
     asked: bool,
+    list: Option<ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1>,
     /// locker mode: the lock, to unlock it at the end
     lock: Option<ext_session_lock_v1::ExtSessionLockV1>,
 }
@@ -260,6 +263,23 @@ impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, ()> for App {
         }
     }
 }
+impl Dispatch<ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, ()> for App {
+    fn event(_: &mut Self, _: &ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, _: ext_foreign_toplevel_list_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    wayland_client::event_created_child!(App, ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, [
+        ext_foreign_toplevel_list_v1::EVT_TOPLEVEL_OPCODE => (ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ())
+    ]);
+}
+impl Dispatch<ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ()> for App {
+    fn event(_: &mut Self, _: &ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, e: ext_foreign_toplevel_handle_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            ext_foreign_toplevel_handle_v1::Event::Title { title } => say(&format!("list title {title}")),
+            ext_foreign_toplevel_handle_v1::Event::AppId { app_id } => say(&format!("list app {app_id}")),
+            ext_foreign_toplevel_handle_v1::Event::Done => say("list done"),
+            ext_foreign_toplevel_handle_v1::Event::Closed => say("list closed"),
+            _ => {}
+        }
+    }
+}
 delegate_noop!(App: zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1);
 delegate_noop!(App: ext_idle_notifier_v1::ExtIdleNotifierV1);
 delegate_noop!(App: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
@@ -311,6 +331,7 @@ fn main() {
         inhibit_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         idle_mgr: globals.bind(&qh, 1..=1, ()).ok(),
         asked: false,
+        list: if mode == "toplevels" { globals.bind(&qh, 1..=1, ()).ok() } else { None },
         lock: None,
     };
     if app.shm.is_none() || app.wm_base.is_none() || app.compositor.is_none() || app.seat.is_none() {

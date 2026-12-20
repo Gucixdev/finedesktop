@@ -201,7 +201,9 @@ to do, not from reading their source for this list. "Checked" means looked for i
    session locked, as the protocol says), `ext-idle-notify` (idled/resumed, silent while a video inhibits idle), and
    `keyboard-shortcuts-inhibit` (a game or VM viewer gets all keys while it has the keyboard; Super+Alt+Escape takes them back).
    Not done: the lock is not yet tied to the built-in login panel or to `idle_lock`, which still use `loginctl`.
-9. **`ext-foreign-toplevel-list` / `wlr-foreign-toplevel`**: external panels, task switchers and `ctl` agents see the windows.
+9. **`ext-foreign-toplevel-list`** (done 2026-12-20, tested in the VM): every window is listed with title and app id, new and
+   closed windows and title changes arrive as events. Not done: `wlr-foreign-toplevel-management` (smithay has no server side
+   for it; waybar's task list and activate/close from a panel need it, so it would be written by hand).
 10. **Input methods**: `text_input`, `input_method`, `virtual_keyboard` (Polish, Japanese and Chinese input, on-screen keyboard).
 11. **Fractional scale and HiDPI per screen** (`wp_fractional_scale`, integer-scale fallback): a 4K screen next to a 1080p one
     is blurry or tiny today. *(idea from GNOME, KDE, COSMIC)*

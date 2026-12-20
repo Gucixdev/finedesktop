@@ -156,6 +156,12 @@ impl smithay::wayland::idle_inhibit::IdleInhibitHandler for Desktop {
     }
 }
 
+impl smithay::wayland::foreign_toplevel_list::ForeignToplevelListHandler for Desktop {
+    fn foreign_toplevel_list_state(&mut self) -> &mut smithay::wayland::foreign_toplevel_list::ForeignToplevelListState {
+        &mut self.foreign_list_state
+    }
+}
+
 impl smithay::wayland::idle_notify::IdleNotifierHandler for Desktop {
     fn idle_notifier_state(&mut self) -> &mut smithay::wayland::idle_notify::IdleNotifierState<Self> {
         &mut self.idle_notifier_state
