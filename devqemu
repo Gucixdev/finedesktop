@@ -129,9 +129,17 @@ if [ "$cmd" = headless ] && [ "$outputs" -gt 1 ]; then
 fi
 if [ -n "$script" ]; then
   # the guest asks for a screenshot of every head by touching shot-now in the shared folder
-  rm -f "$work"/shot-* "$work/rc"; ( while [ ! -e "$work/shot-now" ]; do [ -e "$work/rc" ] && exit; sleep 0.2; done
-    for i in $(seq 0 $((outputs-1))); do printf 'screendump %s -f png gpu %s\n' "$work/shot-$i.png" "$i" | socat - "UNIX-CONNECT:$work/mon.sock" >>"$work/shot.log" 2>&1; done
-    sleep 1; touch "$work/shot-done" ) &
+  # each touch is one round: shot-N.png and shot-N.ppm (a plain format a test can read pixels from), then shot-done
+  rm -f "$work"/shot-* "$work/rc"; ( while [ ! -e "$work/rc" ]; do
+      if [ -e "$work/shot-now" ]; then
+        rm -f "$work/shot-now" "$work/shot-done"
+        for i in $(seq 0 $((outputs-1))); do
+          for f in png ppm; do printf 'screendump %s -f %s gpu %s\n' "$work/shot-$i.$f" "$f" "$i" | socat - "UNIX-CONNECT:$work/mon.sock" >>"$work/shot.log" 2>&1; done
+        done
+        sleep 1; touch "$work/shot-done"
+      fi
+      sleep 0.2
+    done ) &
   # the guest sends monitor commands (sendkey ...) and QMP input events the same way: it writes them, one a line, to hmp-req
   # and waits for hmp-done; qemu has a virtio keyboard, tablet and mouse, so they arrive as real input
   rm -f "$work"/hmp-*; ( while [ ! -e "$work/rc" ]; do

@@ -6,6 +6,9 @@
 //!             rectangle to the right, to push the popup over the edge of the screen)
 //!   lock      a toplevel that asks for a pointer lock once it has the pointer and the keyboard
 //!   cursor    a toplevel that asks for the "pointer" cursor shape when the pointer enters it
+//!   inhibit   a toplevel that asks to inhibit the compositor's keyboard shortcuts once it has the keyboard
+//!   idle      asks ext-idle-notify for a notification after 2 s without input, prints idled / resumed
+//!   locker    locks the session (ext-session-lock) with a dark red surface on every monitor, unlocks after SECONDS
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
 
 use std::{os::fd::AsFd, time::{Duration, Instant}};
@@ -23,7 +26,11 @@ use wayland_protocols::{
         relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1},
     },
     xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base},
+    wp::keyboard_shortcuts_inhibit::zv1::client::{zwp_keyboard_shortcuts_inhibit_manager_v1, zwp_keyboard_shortcuts_inhibitor_v1},
+    ext::idle_notify::v1::client::{ext_idle_notification_v1, ext_idle_notifier_v1},
+    ext::session_lock::v1::client::{ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1},
 };
+use wayland_client::protocol::wl_output;
 
 // ids that tell the surfaces apart in the events
 const TOP: u32 = 0;
@@ -51,6 +58,11 @@ struct App {
     lock_made: bool,
     shape_set: bool,
     keep: Vec<Box<dyn std::any::Any>>,
+    inhibit_mgr: Option<zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1>,
+    idle_mgr: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
+    asked: bool,
+    /// locker mode: the lock, to unlock it at the end
+    lock: Option<ext_session_lock_v1::ExtSessionLockV1>,
 }
 
 fn say(s: &str) {
@@ -209,6 +221,49 @@ impl Dispatch<wl_surface::WlSurface, ()> for App {
         }
     }
 }
+impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for App {
+    fn event(_: &mut Self, _: &ext_session_lock_v1::ExtSessionLockV1, e: ext_session_lock_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            ext_session_lock_v1::Event::Locked => say("locked"),
+            ext_session_lock_v1::Event::Finished => say("lock finished (refused or gone)"),
+            _ => {}
+        }
+    }
+}
+impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for App {
+    fn event(app: &mut Self, ls: &ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, e: ext_session_lock_surface_v1::Event, surface: &wl_surface::WlSurface, _: &Connection, qh: &QueueHandle<Self>) {
+        if let ext_session_lock_surface_v1::Event::Configure { serial, width, height } = e {
+            ls.ack_configure(serial);
+            // dark red, 0x40 0x00 0x00: a colour nothing else on the screen has
+            let buf = buffer(app, qh, width as i32, height as i32, 0xff40_0000);
+            surface.attach(Some(&buf), 0, 0);
+            surface.commit();
+            say(&format!("lock surface {width}x{height}"));
+        }
+    }
+}
+impl Dispatch<zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1, ()> for App {
+    fn event(_: &mut Self, _: &zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1, e: zwp_keyboard_shortcuts_inhibitor_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            zwp_keyboard_shortcuts_inhibitor_v1::Event::Active => say("inhibit active"),
+            zwp_keyboard_shortcuts_inhibitor_v1::Event::Inactive => say("inhibit inactive"),
+            _ => {}
+        }
+    }
+}
+impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, ()> for App {
+    fn event(_: &mut Self, _: &ext_idle_notification_v1::ExtIdleNotificationV1, e: ext_idle_notification_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            ext_idle_notification_v1::Event::Idled => say("idled"),
+            ext_idle_notification_v1::Event::Resumed => say("resumed"),
+            _ => {}
+        }
+    }
+}
+delegate_noop!(App: zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1);
+delegate_noop!(App: ext_idle_notifier_v1::ExtIdleNotifierV1);
+delegate_noop!(App: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
+delegate_noop!(App: ignore wl_output::WlOutput);
 delegate_noop!(App: wl_compositor::WlCompositor);
 delegate_noop!(App: wl_shm_pool::WlShmPool);
 delegate_noop!(App: ignore wl_buffer::WlBuffer);
@@ -253,6 +308,10 @@ fn main() {
         lock_made: false,
         shape_set: false,
         keep: Vec::new(),
+        inhibit_mgr: globals.bind(&qh, 1..=1, ()).ok(),
+        idle_mgr: globals.bind(&qh, 1..=1, ()).ok(),
+        asked: false,
+        lock: None,
     };
     if app.shm.is_none() || app.wm_base.is_none() || app.compositor.is_none() || app.seat.is_none() {
         say("error: the compositor lacks shm, xdg_wm_base, wl_compositor or wl_seat");
@@ -260,6 +319,10 @@ fn main() {
     }
     // the seat tells its devices once the first round trip is done
     queue.roundtrip(&mut app).unwrap();
+    if mode == "locker" {
+        locker(&globals, &mut queue, &mut app, &conn, secs);
+        return;
+    }
     let (surface, xs, top) = new_toplevel(&mut app, &qh, TOP, &app_id, None);
     app.top_surface = Some(surface);
     app.top_xdg = Some(xs);
@@ -281,6 +344,50 @@ fn main() {
         }
     }
     say("done");
+}
+
+/// Lock the session with a dark red surface on every monitor, stay locked for `secs`, then unlock.
+fn locker(globals: &wayland_client::globals::GlobalList, queue: &mut wayland_client::EventQueue<App>, app: &mut App, conn: &Connection, secs: u64) {
+    let qh = queue.handle();
+    let Ok(mgr) = globals.bind::<ext_session_lock_manager_v1::ExtSessionLockManagerV1, _, _>(&qh, 1..=1, ()) else {
+        say("error: no ext_session_lock_manager_v1");
+        std::process::exit(2);
+    };
+    let outputs: Vec<wl_output::WlOutput> = globals
+        .contents()
+        .clone_list()
+        .into_iter()
+        .filter(|g| g.interface == "wl_output")
+        .map(|g| globals.registry().bind(g.name, g.version.min(4), &qh, ()))
+        .collect();
+    let lock = mgr.lock(&qh, ());
+    for o in &outputs {
+        let surface = app.compositor.as_ref().unwrap().create_surface(&qh, ());
+        // no commit here: the first one comes after the first ack_configure
+        let ls = lock.get_lock_surface(&surface, o, &qh, surface.clone());
+        app.keep.push(Box::new((surface, ls)));
+    }
+    app.lock = Some(lock);
+    let end = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < end {
+        queue.dispatch_pending(app).unwrap();
+        conn.flush().unwrap();
+        if let Some(guard) = conn.prepare_read() {
+            use std::os::fd::AsRawFd;
+            let raw = guard.connection_fd().as_raw_fd();
+            let mut p = libc::pollfd { fd: raw, events: libc::POLLIN, revents: 0 };
+            // SAFETY: one valid pollfd
+            if unsafe { libc::poll(&mut p, 1, 50) } > 0 {
+                let _ = guard.read();
+            }
+        }
+    }
+    if let Some(l) = app.lock.take() {
+        l.unlock_and_destroy();
+    }
+    conn.flush().unwrap();
+    queue.roundtrip(app).unwrap();
+    say("unlocked");
 }
 
 /// What each mode does once the pieces it waits for are there.
@@ -328,6 +435,28 @@ fn step(app: &mut App, qh: &QueueHandle<App>, top: &xdg_toplevel::XdgToplevel) {
                 say("lock requested");
             } else {
                 say("error: no pointer constraints or relative pointer global");
+            }
+        }
+        "inhibit" if !app.asked && app.key_serial.is_some() => {
+            app.asked = true;
+            match (&app.inhibit_mgr, &app.top_surface, &app.seat) {
+                (Some(m), Some(s), Some(seat)) => {
+                    let i = m.inhibit_shortcuts(s, seat, qh, ());
+                    app.keep.push(Box::new(i));
+                    say("inhibit requested");
+                }
+                _ => say("error: no keyboard shortcuts inhibit global"),
+            }
+        }
+        "idle" if !app.asked && app.seat.is_some() => {
+            app.asked = true;
+            match (&app.idle_mgr, &app.seat) {
+                (Some(m), Some(seat)) => {
+                    let n = m.get_idle_notification(2000, seat, qh, ());
+                    app.keep.push(Box::new(n));
+                    say("idle requested");
+                }
+                _ => say("error: no ext_idle_notifier_v1"),
             }
         }
         "cursor" if !app.shape_set && app.pointer_serial.is_some() => {

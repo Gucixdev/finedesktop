@@ -229,11 +229,12 @@ fn grab(state: &mut Desktop, renderer: &mut GlesRenderer, output: &Output) -> Re
     let mode = output.current_mode().ok_or("output has no mode")?;
     let size: Size<i32, BufferCoord> = (mode.size.w, mode.size.h).into();
     let mut tex: GlesTexture = Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, size).map_err(|e| format!("offscreen: {e}"))?;
-    let ov = super::bar::overlay(state, renderer, output);
+    // a locked session shows nothing of the desktop to anyone who asks for a picture of it
+    let ov = if state.sess_lock.is_some() { Vec::new() } else { super::bar::overlay(state, renderer, output) };
     // a fresh tracker: the shot is a full redraw and must not disturb the real one's damage state
     let mut tracker = OutputDamageTracker::new(mode.size, 1.0, Transform::Normal);
     let mut fb = renderer.bind(&mut tex).map_err(|e| format!("bind: {e}"))?;
-    if state.login.is_some() {
+    if state.login.is_some() || state.sess_lock.is_some() {
         // a screenshot of a locked screen holds the panel and nothing else
         tracker.render_output(renderer, &mut fb, 0, &ov, [0.0, 0.0, 0.0, 1.0]).map_err(|e| format!("render: {e}"))?;
     } else {

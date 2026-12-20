@@ -132,6 +132,13 @@ pub struct Desktop {
     pub image_capture_source: smithay::wayland::image_capture_source::ImageCaptureSourceState,
     pub output_capture_source: smithay::wayland::image_capture_source::OutputCaptureSourceState,
     pub image_copy_capture: smithay::wayland::image_copy_capture::ImageCopyCaptureState,
+    /// ext-session-lock: a locker program (swaylock-style) owns the screen; `None` while the session is open
+    pub session_lock_state: smithay::wayland::session_lock::SessionLockManagerState,
+    /// ext-idle-notify: programs that want to hear "the user has been away for N seconds" (a screen dimmer, a status daemon)
+    pub idle_notifier_state: smithay::wayland::idle_notify::IdleNotifierState<Desktop>,
+    /// keyboard-shortcuts-inhibit: a game or a remote desktop asks for keys the desktop would keep for itself
+    pub shortcuts_inhibit_state: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
+    pub sess_lock: Option<crate::handlers::session_lock::SessLock>,
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
     pub copy_frames: Vec<(smithay::output::Output, smithay::wayland::image_copy_capture::Frame)>,
     /// the bar program: running, and painting in our place (components/barproc.rs)
@@ -218,6 +225,9 @@ impl Desktop {
         let config = Config::load();
         // hidden from every client when `screencopy = off` (the globals exist, the filter shows them to nobody)
         let screencopy = config.screencopy;
+        let idle_notifier_state = smithay::wayland::idle_notify::IdleNotifierState::new(&dh, event_loop.handle());
+        let shortcuts_inhibit_state = smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState::new::<Self>(&dh);
+        let session_lock_state = smithay::wayland::session_lock::SessionLockManagerState::new::<Self, _>(&dh, |_| true);
         let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
         let output_capture_source =
             smithay::wayland::image_capture_source::OutputCaptureSourceState::new_with_filter::<Self, _>(&dh, move |_| screencopy);
@@ -303,6 +313,10 @@ impl Desktop {
             image_capture_source,
             output_capture_source,
             image_copy_capture,
+            session_lock_state,
+            idle_notifier_state,
+            shortcuts_inhibit_state,
+            sess_lock: None,
             copy_sessions: Vec::new(),
             copy_frames: Vec::new(),
             barsup: Default::default(),
@@ -373,6 +387,10 @@ impl Desktop {
 
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         use smithay::wayland::shell::wlr_layer::Layer;
+        // a locked session shows the locker's surface and nothing else
+        if let Some(l) = &self.sess_lock {
+            return l.surface_at(self, pos).map(|(s, loc)| (s, loc.to_f64()));
+        }
         if let Some(h) = self.layer_surface_under(pos, [Layer::Overlay, Layer::Top]) {
             return Some(h);
         }
@@ -602,6 +620,12 @@ impl Desktop {
         // a window that appears behind the login panel gets nothing typed
         let locked = self.login.is_some();
         let surf = surf.filter(|_| !locked);
+        // a locked session: the keyboard belongs to the locker's surface on the focused monitor (or the first it made)
+        let surf = match &self.sess_lock {
+            Some(l) => l.keyboard_surface(self),
+            None => surf,
+        };
+        let locked = locked || self.sess_lock.is_some();
         let focused = self.focused().map(|(_, w)| w.clone());
         if let Some(w) = &focused {
             self.space.raise_element(w, false);
@@ -779,6 +803,9 @@ impl Desktop {
     }
 
     fn hover_focus_inner(&mut self) {
+        if self.sess_lock.is_some() {
+            return;
+        }
         let pos = self.pointer_loc;
         let hit = self
             .space

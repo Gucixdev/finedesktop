@@ -196,8 +196,11 @@ to do, not from reading their source for this list. "Checked" means looked for i
    `ctl screenrecord`), toplevel sources (capture one window), dmabuf buffers (the copy goes through the CPU), the cursor in the
    picture, and the PipeWire portal for screen sharing in Firefox and Discord (needs a portal backend, see item 14).
    *(idea from GNOME, KDE, COSMIC)*
-8. **Lock screen and idle**: `ext-session-lock` (a locker that is not part of the compositor), `ext-idle-notify` (so
-   swayidle-style tools and video players work), and key-binding inhibit for remote desktops and VMs.
+8. **Lock screen and idle** (done 2026-12-20, tested in the VM): `ext-session-lock` (a locker such as swaylock takes every
+   monitor, all keys go to it, no binding works, the desktop is hidden from screen capture; a locker that dies leaves the
+   session locked, as the protocol says), `ext-idle-notify` (idled/resumed, silent while a video inhibits idle), and
+   `keyboard-shortcuts-inhibit` (a game or VM viewer gets all keys while it has the keyboard; Super+Alt+Escape takes them back).
+   Not done: the lock is not yet tied to the built-in login panel or to `idle_lock`, which still use `loginctl`.
 9. **`ext-foreign-toplevel-list` / `wlr-foreign-toplevel`**: external panels, task switchers and `ctl` agents see the windows.
 10. **Input methods**: `text_input`, `input_method`, `virtual_keyboard` (Polish, Japanese and Chinese input, on-screen keyboard).
 11. **Fractional scale and HiDPI per screen** (`wp_fractional_scale`, integer-scale fallback): a 4K screen next to a 1080p one

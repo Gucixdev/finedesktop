@@ -60,6 +60,7 @@ impl Desktop {
         crate::components::compositor_drm::kick(self);
         self.last_input = std::time::Instant::now();
         self.idle_done = 0;
+        self.idle_notifier_state.notify_activity(&self.seat);
         // with the login panel up nothing reaches a window or a binding: keys go to the panel, the rest is dropped
         if self.login.is_some() {
             if let InputEvent::Keyboard { event, .. } = event {
@@ -68,6 +69,13 @@ impl Desktop {
             return;
         }
         match event {
+            // a locked session: every key goes to the locker, no binding works, whatever the keys are
+            InputEvent::Keyboard { event, .. } if self.sess_lock.is_some() => {
+                let serial = SERIAL_COUNTER.next_serial();
+                let time = Event::time(&event);
+                self.refocus_lock_keyboard();
+                self.seat.get_keyboard().unwrap().input::<(), _>(self, event.key_code(), event.state(), serial, time, |_, _, _| FilterResult::Forward);
+            }
             InputEvent::Keyboard { event, .. } => {
                 if event.state() == KeyState::Pressed {
                     self.cursor_typing = true;
@@ -101,6 +109,14 @@ impl Desktop {
                             return FilterResult::Forward;
                         }
                         let sym = handle.raw_latin_sym_or_raw_current_sym().map_or(0, |s| s.raw());
+                        // a program that asked for the keys (and has the keyboard) gets all of them; only Super+Alt+Escape is ours
+                        if state.shortcuts_inhibited() {
+                            if mods.logo && mods.alt && sym == 0xff1b {
+                                state.shortcuts_escape();
+                            } else {
+                                return FilterResult::Forward;
+                            }
+                        }
                         // the welcome widget reads plain keys when it is showing and no window has focus
                         if !mods.logo && !mods.ctrl && !mods.alt && state.welcome_active()
                             && let Some(c) = crate::components::welcome::key_cmd(handle.modified_sym().raw(), mods.shift) {
@@ -162,7 +178,10 @@ impl Desktop {
 
                 let button_state = event.state();
 
-                if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
+                if ButtonState::Pressed == button_state && self.sess_lock.is_some() {
+                    // the locker has the keyboard on the monitor that was clicked
+                    self.refocus_lock_keyboard();
+                } else if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
                     let hit = self
                         .space
                         .element_under(pointer.current_location())
@@ -236,6 +255,22 @@ impl Desktop {
 }
 
 impl Desktop {
+    /// Does the surface with the keyboard hold an active keyboard-shortcuts-inhibitor?
+    pub fn shortcuts_inhibited(&self) -> bool {
+        use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat;
+        let Some(focus) = self.seat.get_keyboard().and_then(|k| k.current_focus()) else { return false };
+        self.seat.keyboard_shortcuts_inhibitor_for_surface(&focus).is_some_and(|i| i.is_active())
+    }
+
+    /// Super+Alt+Escape: the focused program's inhibitor goes inactive, the desktop's keys work again.
+    pub fn shortcuts_escape(&mut self) {
+        use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat;
+        let Some(focus) = self.seat.get_keyboard().and_then(|k| k.current_focus()) else { return };
+        if let Some(i) = self.seat.keyboard_shortcuts_inhibitor_for_surface(&focus) {
+            i.inactivate();
+        }
+    }
+
     pub fn clamp_to_outputs(&self, p: smithay::utils::Point<f64, smithay::utils::Logical>) -> smithay::utils::Point<f64, smithay::utils::Logical> {
         let (mut w, mut h) = (0.0f64, 0.0f64);
         for m in &self.mons {

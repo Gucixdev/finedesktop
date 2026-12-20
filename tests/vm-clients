@@ -38,7 +38,7 @@ wait_line() { for _ in $(seq 80); do grep -q "$2" "$out/$1" 2>/dev/null && retur
 
 echo "== globals"
 WAYLAND_DISPLAY=$sock "$probe" globals >$out/globals
-for g in wp_viewporter wp_single_pixel_buffer_manager_v1 zwp_relative_pointer_manager_v1 zwp_pointer_constraints_v1 xdg_activation_v1 wp_cursor_shape_manager_v1; do
+for g in wp_viewporter wp_single_pixel_buffer_manager_v1 zwp_relative_pointer_manager_v1 zwp_pointer_constraints_v1 xdg_activation_v1 wp_cursor_shape_manager_v1 ext_session_lock_manager_v1 ext_idle_notifier_v1 zwp_keyboard_shortcuts_inhibit_manager_v1; do
   grep -q "^global $g " $out/globals && ok "global $g" || bad "global $g is not offered"
 done
 
@@ -151,6 +151,63 @@ PY
 }
 WAYLAND_DISPLAY=$sock grim -t ppm -o Virtual-2 $out/cap2.ppm 2>$out/grim.err && r=$(ppm_check $out/cap2.ppm 1280 300000) && ok "grim captured monitor 2: $r" || bad "grim on monitor 2 failed: $(cat $out/grim.err) $r"
 WAYLAND_DISPLAY=$sock grim -t ppm $out/capall.ppm 2>$out/grim.err && r=$(ppm_check $out/capall.ppm 2560 300000) && ok "grim captured both monitors: $r" || bad "grim on all monitors failed: $(cat $out/grim.err) $r"
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+echo "== session lock (ext-session-lock): a locker takes both monitors, the keys go to it, the desktop comes back after unlock"; dump=lock
+fd open mon=left "$probe window 40 probe.under > $out/under" >/dev/null
+p=$(wait_win probe.under); abs 8000 8000; sleep 1
+hmp "sendkey a"; sleep 0.5
+grep -q '^key ' $out/under && ok "before the lock the window under it gets keys" || bad "the window got no key before the lock"
+: >$out/under
+WAYLAND_DISPLAY=$sock "$probe" locker 14 >$out/lock 2>&1 &
+lockpid=$!
+wait_line lock '^locked' && ok "the compositor confirmed the lock" || bad "no 'locked' from the compositor"
+[ "$(grep -c '^lock surface 1280x720' $out/lock)" = 2 ] && ok "the locker got one 1280x720 surface per monitor" || bad "lock surfaces: $(grep -c '^lock surface' $out/lock)"
+hmp "sendkey b"; sleep 1
+grep -q '^key ' $out/lock && ok "a key goes to the locker" || bad "the locker got no key"
+grep -q '^key ' $out/under && bad "the window under the lock got a key" || ok "no key reaches the window under the lock"
+# a screenshot of both heads: the locker's dark red (0x40 0 0) fills them, no desktop shows through
+rm -f "$FD_REPO/.devqemu/shot-done"; touch "$FD_REPO/.devqemu/shot-now"; for _ in $(seq 100); do [ -e "$FD_REPO/.devqemu/shot-done" ] && break; sleep 0.2; done
+red_share() { python3 - "$1" <<'PY'
+import sys
+d=open(sys.argv[1],"rb").read()
+magic,w,h,mx,rest=d.split(None,4); w,h=int(w),int(h)
+px=rest[-w*h*3:]; n=0
+for i in range(0,len(px),3):
+    if 0x30<=px[i]<=0x50 and px[i+1]<0x10 and px[i+2]<0x10: n+=1
+print(n*100//(w*h))
+PY
+}
+for h in 0 1; do r=$(red_share "$FD_REPO/.devqemu/shot-$h.ppm" 2>&1); [ "$r" -ge 90 ] 2>/dev/null && ok "head $h shows the locker (${r}% dark red)" || bad "head $h is not the locker: $r"; done
+# somebody asking for a picture of the screen gets nothing of the desktop either
+WAYLAND_DISPLAY=$sock grim -t ppm -o Virtual-1 $out/lockcap.ppm 2>/dev/null; r=$(red_share $out/lockcap.ppm 2>&1 || true)
+[ "${r:-0}" -lt 5 ] 2>/dev/null && ok "grim sees no desktop while locked" || bad "grim sees ${r}% of locker colour (should be a black picture)"
+for _ in $(seq 150); do grep -q '^unlocked' $out/lock && break; sleep 0.1; done; grep -q '^unlocked' $out/lock && ok "the locker unlocked" || bad "the locker never unlocked"
+wait $lockpid 2>/dev/null; sleep 1
+: >$out/under; hmp "sendkey c"; sleep 1
+grep -q '^key ' $out/under && ok "after the unlock the window under it gets keys again" || bad "no keys after the unlock"
+fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
+
+echo "== idle notification (ext-idle-notify)"; dump=idle
+WAYLAND_DISPLAY=$sock "$probe" idle 12 >$out/idle 2>&1 &
+idlepid=$!
+wait_line idle '^idle requested' || bad "the idle client did not start"
+wait_line idle '^idled' && ok "no input for 2 s: the client is told it is idle" || bad "no idle notification"
+rel 5 5; sleep 0.5
+wait_line idle '^resumed' && ok "input wakes it: resumed" || bad "no resumed after input"
+wait $idlepid 2>/dev/null
+
+echo "== keyboard shortcuts inhibit: Super+Q closes a window, unless the window asked for the keys"; dump=inhibit
+fd open mon=left "$probe inhibit 20 probe.inhibit > $out/inhibit" >/dev/null
+p=$(wait_win probe.inhibit); abs 8000 8000
+wait_line inhibit '^inhibit active' && ok "the inhibitor was activated" || bad "the inhibitor never became active"
+hmp "sendkey meta_l-q"; sleep 1.5
+grep -q 'toplevel 0 close' $out/inhibit && bad "Super+Q asked the window to close although it holds the keys" || ok "Super+Q did not reach the desktop while the window holds the keys"
+grep -q '^key ' $out/inhibit && ok "the window got the keys" || bad "the window got no key"
+hmp "sendkey meta_l-alt-esc"; sleep 1
+wait_line inhibit '^inhibit inactive' && ok "Super+Alt+Escape takes the keys back" || bad "no inactive after Super+Alt+Escape"
+hmp "sendkey meta_l-q"; sleep 1.5
+wait_line inhibit 'toplevel 0 close' && ok "after that Super+Q asks the window to close again" || bad "Super+Q does nothing after the escape"
 fd win "$(echo "$p" | cut -d' ' -f2)" close >/dev/null; sleep 1
 
 dump=; echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10

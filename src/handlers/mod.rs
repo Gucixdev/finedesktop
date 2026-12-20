@@ -5,6 +5,7 @@ mod layer_shell;
 mod xdg_shell;
 mod xwayland;
 mod capture;
+pub mod session_lock;
 
 use crate::Desktop;
 
@@ -152,6 +153,24 @@ impl smithay::wayland::idle_inhibit::IdleInhibitHandler for Desktop {
 
     fn uninhibit(&mut self, surface: smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
         self.idle_inhibitors.retain(|s| *s != surface);
+    }
+}
+
+impl smithay::wayland::idle_notify::IdleNotifierHandler for Desktop {
+    fn idle_notifier_state(&mut self) -> &mut smithay::wayland::idle_notify::IdleNotifierState<Self> {
+        &mut self.idle_notifier_state
+    }
+}
+
+impl smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitHandler for Desktop {
+    fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState {
+        &mut self.shortcuts_inhibit_state
+    }
+
+    /// Granted at once, but only while the asking surface has the keyboard (the input filter checks that), and
+    /// Super+Alt+Escape always takes the keys back (`Desktop::shortcuts_escape`), so a program can never lock the user in.
+    fn new_inhibitor(&mut self, inhibitor: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitor) {
+        inhibitor.activate();
     }
 }
 

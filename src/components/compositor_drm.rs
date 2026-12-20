@@ -390,10 +390,11 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
 
     super::capture::service(state, &mut d.renderer, &output);
 
-    // with the login panel up: no cursor, no windows, no layer surfaces
-    let locked = state.login.is_some();
+    // with the login panel up: no cursor, no windows, no layer surfaces; a locked session shows the locker's surface and the cursor
+    let login = state.login.is_some();
+    let locked = login || state.sess_lock.is_some();
     let mut elements: Vec<Elem> = Vec::new();
-    if !locked && geo.to_f64().contains(pointer) {
+    if !login && geo.to_f64().contains(pointer) {
         let at = (pointer - geo.loc.to_f64()).to_physical(1.0);
         match &state.cursor_status {
             // a client that hides the cursor (a game, a video, a lock)
@@ -430,8 +431,14 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
             }
         }
     }
-    let ov = super::bar::overlay(state, &mut d.renderer, &output);
-    elements.extend(ov.into_iter().map(Elem::from));
+    if let Some(l) = &state.sess_lock {
+        for s in l.surfaces_of(&output) {
+            elements.extend(render_elements_from_surface_tree::<_, Elem>(&mut d.renderer, s, (0, 0), 1.0, 1.0, Kind::Unspecified));
+        }
+    } else {
+        let ov = super::bar::overlay(state, &mut d.renderer, &output);
+        elements.extend(ov.into_iter().map(Elem::from));
+    }
     if !locked {
         // this also collects the layer surfaces, whatever spaces it is given
         match space_render_elements(&mut d.renderer, [&state.space], &output, 1.0) {
@@ -460,6 +467,9 @@ fn render_with(state: &mut Desktop, d: &mut Drm, crtc: crtc::Handle) {
         }
     }
 
+    if !failed {
+        state.session_lock_drawn(&output);
+    }
     let t = state.start_time.elapsed();
     state.space.elements().for_each(|w| w.send_frame(&output, t, Some(Duration::ZERO), |_, _| Some(output.clone())));
     state.layer_frames(&output, t);

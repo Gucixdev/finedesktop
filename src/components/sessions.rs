@@ -57,10 +57,12 @@ pub fn idle_due(idle: u64, lock_min: i32, suspend_min: i32, done: u8) -> Option<
 impl Desktop {
     /// Once a second: lock and suspend after the idle times of the config.
     pub fn idle_tick(&mut self) {
+        self.idle_inhibitors.retain(|s| smithay::reexports::wayland_server::Resource::is_alive(s));
+        // ext-idle-notify listeners hear nothing while a video plays
+        self.idle_notifier_state.set_is_inhibited(!self.idle_inhibitors.is_empty());
         if self.login.is_some() {
             return; // already locked
         }
-        self.idle_inhibitors.retain(|s| smithay::reexports::wayland_server::Resource::is_alive(s));
         if !self.idle_inhibitors.is_empty() {
             self.last_input = std::time::Instant::now(); // a video is playing: the clock starts again
             self.idle_done = 0;
