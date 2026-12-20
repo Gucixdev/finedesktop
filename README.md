@@ -157,23 +157,69 @@ A theme is a separate setting from a mode: a theme is how it looks, a mode is ho
 
 ### Todo, by priority
 
-1. **Verify on the real machine** (needs the user's own session, never a test on it): `nvidia-drm.modeset=1`, a Vulkan or
-   EGL client with `linux-dmabuf offered` in the log, `tearing = on` (does the driver accept the async flip, or does it fall
-   back), `vrr=on` on the DP screen, whether a fullscreen client reaches direct scanout. Without this the rest is a guess.
-2. **Event-driven idle**: replace the idle timer (about 10 wake-ups a second per screen, 20 on two screens) with a wait that
-   ends on input, a client commit, the clock minute or a notification, so an idle desktop uses no CPU at all. The biggest gain
-   for old hardware and laptops, and it needs no special hardware to check. Measure wake-ups before and after (`perf` or
-   `powertop`).
-3. **Explicit sync** (`linux-drm-syncobj`): needs NVIDIA 555 or newer (the machine has 580, so it should work); on the
-   proprietary driver it is what makes a GPU client's frame arrive without flicker or a stall. Smithay has the protocol.
-4. **Presentation timing** (`wp_presentation`, then `fifo` and `commit_timing`): clients learn when a frame was shown and can
-   keep an even pace. Smithay has them.
-5. **Game mode**: a fullscreen client gets tearing and no animation, switched on by the window (or a rule), off when it
-   leaves. Builds on 1 and 3.
-6. **A software renderer for old or GPU-less machines** (`renderer_pixman`, off now): a lighter way than llvmpipe, at the price
-   of a second render path to keep working.
-7. **eBPF**: no job here. A frame's time goes to the GPU driver and to the wait for vblank, so eBPF could measure it but
-   would not make it shorter. Revisit only if a measurement shows time lost where a kernel trace can see it.
+The aim: a small desktop (no daemons beyond what it needs, no toolkit) that is still careful about wake-ups, memory and
+latency, and that the programs people use every day work on. Ideas from KDE (KWin), GNOME (Mutter), COSMIC (cosmic-comp, also
+smithay, so its code is a close reference) and MATE are marked *(idea from ...)*; they come from what those desktops are known
+to do, not from reading their source for this list. "Checked" means looked for in this source (2026-12-20), not run.
+
+**P0 - broken or unproven for daily use**
+1. **Popups and dialogs of Godot and Firefox on two screens**: `adopt_by_parent` and the output choice in `unconstrain_popup`
+   have unit tests only. Needs a client that makes dialogs with a parent and popups with a grab (zenity, a small own client)
+   in `tests/vm-two-monitors`. Check `is_dialog` (a window with `min_size == max_size` is a dialog; a fixed-size Godot window
+   must not float) and the early `return`s in `grab()` (a popup left without a grab does not close on a click outside).
+2. **Verify on the real machine** (the user's own session, never a test on it): `nvidia-drm.modeset=1`, a Vulkan or EGL client
+   with `linux-dmabuf offered` in the log, `tearing = on`, `vrr=on` on the DP screen, direct scanout of a fullscreen client.
+   The VM has software GL and one virtual GPU, so none of this is shown by it.
+3. **Pointer lock in a real client** (Godot mouse capture, a game): the code is in, only the globals are tested.
+4. **`ctl menu` can start a program even with `ctl_deny = spawn`** (known hole, see above).
+5. **Client cursors**: `cursor_image` is an empty handler (checked), so what a client asks for (hand, text bar, resize arrows)
+   is not drawn; add `wp_cursor_shape` and XCursor themes, and hide the cursor while typing.
+
+**P1 - what other desktops have and programs expect** (all checked: absent from the source)
+6. **XWayland** (smithay `xwayland` + an XWM): Steam, Wine, most games, old toolkits. The largest single gap.
+7. **Screenshots and screen recording**: `ext-image-copy-capture` / `wlr-screencopy` (grim, OBS) and a PipeWire portal for
+   screen sharing in Firefox and Discord. *(idea from GNOME, KDE, COSMIC)*
+8. **Lock screen and idle**: `ext-session-lock` (a locker that is not part of the compositor), `ext-idle-notify` (so
+   swayidle-style tools and video players work), and key-binding inhibit for remote desktops and VMs.
+9. **`ext-foreign-toplevel-list` / `wlr-foreign-toplevel`**: external panels, task switchers and `ctl` agents see the windows.
+10. **Input methods**: `text_input`, `input_method`, `virtual_keyboard` (Polish, Japanese and Chinese input, on-screen keyboard).
+11. **Fractional scale and HiDPI per screen** (`wp_fractional_scale`, integer-scale fallback): a 4K screen next to a 1080p one
+    is blurry or tiny today. *(idea from GNOME, KDE, COSMIC)*
+12. **Hotplug**: plugging a screen in or out while running; windows of a removed screen must go to another one. Only started
+    on two screens in the VM so far.
+13. **Gamma / night light** (`wlr-gamma-control`) and a colour temperature timer. *(idea from GNOME, KDE)*
+14. **Portals for file chooser and the rest** (xdg-desktop-portal backend, or the GTK one wired in): Firefox and Godot open files
+    through it. *(idea from KDE, GNOME)*
+15. **Window rules** by app id and title (monitor, workspace, floating, size), also reachable from `ctl`. *(idea from KDE KWin
+    rules)*; the `ctl open` area API is the start of it.
+16. **Keyboard layout per window or per screen and a layout switch key**, sticky and slow keys. *(idea from MATE, GNOME)*
+17. **Clipboard history and a clipboard that survives its owner closing** (a small built-in manager, no daemon).
+
+**P2 - speed, memory, power** (each one measured before and after, in the VM with `tests/vm-two-monitors` for wake-ups)
+18. **Idle** (done 2026-12-20 for the render loop: about 15 context switches a second on two screens instead of about 130).
+    What is left: about 11 draws a second at idle come from the bar's 1 Hz redraw and from every fence or vblank wake-up
+    drawing again even when nothing changed; skip the draw when no damage; find the 7 `getdents64` calls a second.
+19. **Damage tracking for the bar and panels**: redraw only what changed, not the whole bar each second.
+20. **Explicit sync** (`linux-drm-syncobj`): NVIDIA 555 or newer; what makes a GPU client's frame arrive without flicker.
+21. **Presentation timing** (`wp_presentation`, `fifo`, `commit_timing`): clients can keep an even pace.
+22. **Direct scanout and an overlay plane for fullscreen clients**; game mode (tearing, no animation, switched by window or rule).
+23. **Triple buffering when a frame is late** (only then, so latency stays low). *(idea from GNOME Mutter)*
+24. **Memory**: count the bytes of a running desktop with 2 screens and 10 windows (RSS, per-surface buffers), release buffers
+    of windows that are hidden on another workspace, cap glyph and icon caches.
+25. **Start-up time**: measure from login to the first frame; load fonts and panels lazily.
+26. **A software renderer for machines without a GPU** (`renderer_pixman`, off now): lighter than llvmpipe, a second render
+    path to keep working.
+
+**P3 - polish and safety**
+27. **Variant B of the open API**: `area=X,Y,W,H`.
+28. **Calloop warning** `Received an event for non-existent source` (in the log of both old and new builds): a source is removed
+    while an event for it is queued; find which one.
+29. **Lean proofs**: rebuild after the idle change (no `lake` on this machine), keep the oracle and audit in step with the code.
+30. **A crash that does not take the session down**: restart the bar and panels when they die (they are separate processes), keep
+    window layout across a compositor restart. *(idea from COSMIC, KDE)*
+31. **Accessibility basics**: large cursor and text, high-contrast theme, key-only use of every panel.
+32. **eBPF**: no job here. A frame's time goes to the GPU driver and the wait for vblank; revisit only if a measurement shows
+    time lost where a kernel trace can see it.
 
 ## Language
 
