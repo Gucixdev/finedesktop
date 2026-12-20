@@ -1,0 +1,4 @@
+# night light all day at 3500 K; the VM's screens have no gamma table, so the desktop pretends they have 256 steps and only logs
+night_light = on
+night_temp = 3500
+gamma_dry_run = on

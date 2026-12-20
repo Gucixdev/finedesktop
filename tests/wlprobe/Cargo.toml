@@ -12,3 +12,5 @@ wayland-protocols = { version = "0.32", features = ["client", "staging", "unstab
 libc = "0.2"
 # the client side of input-method-v2 and virtual-keyboard, which wayland-protocols lacks; already in Cargo.lock through smithay (MIT)
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
+# the client side of wlr-gamma-control, which wayland-protocols lacks; already in Cargo.lock through smithay (MIT)
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }

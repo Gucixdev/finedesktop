@@ -59,12 +59,26 @@ smithay::backend::renderer::element::render_elements! {
     Space = SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
 }
 
+/// What a screen's colour ramp is made from.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Want {
+    Neutral,
+    /// the built-in night light, in kelvin
+    Night(i64),
+    /// a client's table, by hash
+    Client(u64),
+}
+
 struct Head {
     output: Output,
     /// the wl_output global of this screen, taken away when it is unplugged
     global: smithay::reexports::wayland_server::backend::GlobalId,
     /// the connector it is on: how a rescan knows which screens are still there
     conn: connector::Handle,
+    /// steps of the gamma table of its crtc (0 = none: no night light here)
+    gamma_len: u32,
+    /// the ramp last written (None = unknown, write again)
+    gamma_applied: Option<Want>,
     compositor: Compositor,
     /// when this output was last drawn (for `max_fps`)
     last: std::time::Instant,
@@ -123,7 +137,7 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
     tracing::info!(?path, "using gpu");
     let fd = session.clone().open(&path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)?;
     let fd = DrmDeviceFd::new(DeviceFd::from(fd));
-    let (mut drm, drm_notifier) = DrmDevice::new(fd.clone(), true)?;
+    let (drm, drm_notifier) = DrmDevice::new(fd.clone(), true)?;
     let gbm = GbmDevice::new(fd)?;
 
     let egl = unsafe { EGLDisplay::new(gbm.clone())? };
@@ -195,11 +209,13 @@ pub fn init(event_loop: &mut EventLoop<Desktop>, state: &mut Desktop) -> Result<
                 for h in d.heads.values_mut() {
                     h.compositor.reset_buffers();
                     h.queued = false;
+                    h.gamma_applied = None; // the table may be gone after the VT switch
                 }
                 d.heads.keys().copied().collect()
             }).unwrap_or_default();
             // a screen may have been plugged in or out while the VT was elsewhere
             rescan(state);
+            gamma_sync(state);
             for c in crtcs {
                 handle.insert_source(Timer::from_duration(Duration::from_millis(5)), move |_, _, s| {
                     render(s, c);
@@ -355,9 +371,58 @@ fn bring_up(state: &mut Desktop, d: &mut Drm, conn: connector::Handle, info: &co
             },
         }
     }
-    d.heads.insert(crtc, Head { output, global, conn, compositor, last: std::time::Instant::now(), waiting: false, queued: false, wake: None });
+    let gamma_len = if state.config.gamma_dry_run { 256 } else { d.drm.get_crtc(crtc).map(|c| c.gamma_length()).unwrap_or(0) };
+    tracing::info!("output {name}: gamma table of {gamma_len} steps{}", if gamma_len == 0 { " (none: no night light here)" } else { "" });
+    d.heads.insert(crtc, Head { output, global, conn, gamma_len, gamma_applied: Some(Want::Neutral), compositor, last: std::time::Instant::now(), waiting: false, queued: false, wake: None });
     state.emit(crate::components::hooks::Event::output(name));
     Ok(())
+}
+
+/// Steps in the gamma table of the screen `output` is on (0 = it has none).
+pub fn gamma_size(state: &Desktop, output: &Output) -> u32 {
+    state.drm.as_ref().and_then(|d| d.heads.values().find(|h| h.output == *output)).map_or(0, |h| h.gamma_len)
+}
+
+/// Write the colour ramp every screen should have now: a client's (gammastep, wlsunset) first, else the built-in night
+/// light, else neutral. Only a change is written. Called once a second, when a client sets or drops a table, and after a VT switch.
+pub fn gamma_sync(state: &mut Desktop) {
+    use super::gamma;
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let c = &state.config;
+    let minutes = gamma::parse_hhmm(&super::widgets::now("%H:%M")).unwrap_or(0);
+    let k = gamma::kelvin_at(&c.night_light, minutes, c.night_start as u32, c.night_end as u32, c.night_fade as u32, c.night_temp as f64);
+    let dry = c.gamma_dry_run;
+    let Some(d) = state.drm.as_mut() else { return };
+    if !d.active {
+        return;
+    }
+    for (crtc, h) in d.heads.iter_mut().filter(|(_, h)| h.gamma_len > 0) {
+        let name = h.output.name();
+        let size = h.gamma_len as usize;
+        let client = state.gamma_client.get(&name).filter(|r| r.len() == size * 3);
+        let want = match client {
+            Some(r) => Want::Client({ let mut s = DefaultHasher::new(); r.hash(&mut s); s.finish() }),
+            None if k < gamma::DAY_K - 0.5 => Want::Night(k.round() as i64),
+            None => Want::Neutral,
+        };
+        if h.gamma_applied == Some(want) {
+            continue;
+        }
+        let [r, g, b] = match (want, client) {
+            (Want::Client(_), Some(t)) => [t[..size].to_vec(), t[size..2 * size].to_vec(), t[2 * size..].to_vec()],
+            (Want::Night(kk), _) => gamma::ramp(size, gamma::white_point(kk as f64)),
+            _ => gamma::ramp(size, [1.0; 3]),
+        };
+        let what = match want { Want::Client(_) => "client ramp".to_string(), Want::Night(kk) => format!("night {kk} K"), Want::Neutral => "neutral".into() };
+        match if dry { Ok(()) } else { d.drm.set_gamma(*crtc, &r, &g, &b) } {
+            Ok(()) => tracing::info!("gamma {name}: {what}{}", if dry { " (dry run)" } else { "" }),
+            Err(e) => {
+                tracing::warn!("gamma {name}: {what}: {e}; no night light on this screen");
+                h.gamma_len = 0;
+            }
+        }
+        h.gamma_applied = Some(want);
+    }
 }
 
 /// Look at the connectors again (`ctl output rescan`, a udev change, a return to the VT) and redraw what changed.

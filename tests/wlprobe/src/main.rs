@@ -14,6 +14,8 @@
 //!   vkbd      a toplevel that, once it has the keyboard, types the key 30 (a) through a virtual keyboard
 //!   scale     binds wp-fractional-scale for its toplevel; prints "preferred scale N" (N = 120 times the scale)
 //!   locker    locks the session (ext-session-lock) with a dark red surface on every monitor, unlocks after SECONDS
+//!   gamma     asks every screen for a gamma control (wlr-gamma-control) and sets a red-only ramp; prints "gamma NAME size N" or "gamma failed"
+//!   gamma-short  the same, but writes a table that is too short: the desktop must answer with a protocol error
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
 
 use std::{os::fd::AsFd, time::{Duration, Instant}};
@@ -24,6 +26,7 @@ use wayland_client::{
         wl_buffer, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
     },
 };
+use wayland_protocols_wlr::gamma_control::v1::client::{zwlr_gamma_control_manager_v1, zwlr_gamma_control_v1};
 use wayland_protocols::{
     wp::{
         cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1},
@@ -360,12 +363,102 @@ delegate_noop!(App: zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1
 delegate_noop!(App: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
 delegate_noop!(App: wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
 
+/// The wlr-gamma-control probe: its own small state, apart from the window modes.
+struct G {
+    sizes: Vec<(u32, bool)>,
+}
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for G {
+    fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+}
+impl Dispatch<wl_output::WlOutput, ()> for G {
+    fn event(_: &mut Self, _: &wl_output::WlOutput, _: wl_output::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+impl Dispatch<zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1, ()> for G {
+    fn event(_: &mut Self, _: &zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1, _: zwlr_gamma_control_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+impl Dispatch<zwlr_gamma_control_v1::ZwlrGammaControlV1, usize> for G {
+    fn event(g: &mut Self, _: &zwlr_gamma_control_v1::ZwlrGammaControlV1, e: zwlr_gamma_control_v1::Event, i: &usize, _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            zwlr_gamma_control_v1::Event::GammaSize { size } => g.sizes[*i] = (size, true),
+            zwlr_gamma_control_v1::Event::Failed => g.sizes[*i] = (0, true),
+            _ => {}
+        }
+    }
+}
+
+fn gamma_probe(conn: &Connection, short: bool, secs: u64) {
+    use std::os::fd::FromRawFd;
+    let (globals, mut queue) = registry_queue_init::<G>(conn).unwrap();
+    let qh = queue.handle();
+    let Ok(mgr) = globals.bind::<zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1, _, _>(&qh, 1..=1, ()) else {
+        say("error: no zwlr_gamma_control_manager_v1");
+        std::process::exit(2);
+    };
+    let outs: Vec<wl_output::WlOutput> = globals
+        .contents()
+        .clone_list()
+        .into_iter()
+        .filter(|g| g.interface == "wl_output")
+        .map(|g| globals.registry().bind(g.name, g.version.min(4), &qh, ()))
+        .collect();
+    let mut g = G { sizes: vec![(0, false); outs.len()] };
+    let ctls: Vec<_> = outs.iter().enumerate().map(|(i, o)| mgr.get_gamma_control(o, &qh, i)).collect();
+    queue.roundtrip(&mut g).unwrap();
+    for (i, (size, answered)) in g.sizes.iter().enumerate() {
+        if !answered {
+            say(&format!("gamma {i} no answer"));
+        } else if *size == 0 {
+            say(&format!("gamma {i} failed"));
+        } else {
+            say(&format!("gamma {i} size {size}"));
+        }
+    }
+    // a red-only ramp: red rises, green and blue stay at 0
+    for (ctl, (size, _)) in ctls.iter().zip(&g.sizes) {
+        if *size == 0 {
+            continue;
+        }
+        let n = *size as usize;
+        let mut table = vec![0u16; if short { n } else { 3 * n }];
+        for (i, v) in table.iter_mut().take(n).enumerate() {
+            *v = (i * 65535 / (n - 1)) as u16;
+        }
+        let name = std::ffi::CString::new("wlprobe-gamma").unwrap();
+        // SAFETY: memfd_create returns a fresh fd that this File then owns.
+        let file = unsafe {
+            let fd = libc::memfd_create(name.as_ptr(), 0);
+            assert!(fd >= 0, "memfd_create");
+            std::fs::File::from_raw_fd(fd)
+        };
+        use std::io::Write;
+        (&file).write_all(&table.iter().flat_map(|v| v.to_ne_bytes()).collect::<Vec<u8>>()).unwrap();
+        ctl.set_gamma(file.as_fd());
+    }
+    match queue.roundtrip(&mut g) {
+        Ok(_) => say("gamma set"),
+        Err(e) => {
+            say(&format!("gamma error: {e}"));
+            return;
+        }
+    }
+    std::thread::sleep(Duration::from_secs(secs));
+    for ctl in ctls {
+        ctl.destroy();
+    }
+    let _ = queue.roundtrip(&mut g);
+    say("gamma done");
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap_or_else(|| "window".into());
     let secs: u64 = args.next().and_then(|s| s.parse().ok()).unwrap_or(8);
     let app_id = args.next().unwrap_or_else(|| "probe.main".into());
     let conn = Connection::connect_to_env().expect("no Wayland display");
+    if mode == "gamma" || mode == "gamma-short" {
+        gamma_probe(&conn, mode == "gamma-short", secs);
+        return;
+    }
     let (globals, mut queue) = registry_queue_init::<App>(&conn).unwrap();
     let qh = queue.handle();
     if mode == "globals" {

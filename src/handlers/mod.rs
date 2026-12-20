@@ -5,6 +5,7 @@ mod layer_shell;
 mod xdg_shell;
 mod xwayland;
 mod capture;
+pub mod gamma;
 pub mod session_lock;
 
 use crate::Desktop;

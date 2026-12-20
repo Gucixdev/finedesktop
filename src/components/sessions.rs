@@ -60,6 +60,8 @@ impl Desktop {
         self.idle_inhibitors.retain(|s| smithay::reexports::wayland_server::Resource::is_alive(s));
         // ext-idle-notify listeners hear nothing while a video plays
         self.idle_notifier_state.set_is_inhibited(!self.idle_inhibitors.is_empty());
+        // the night light follows the clock; a changed config or a plugged screen is picked up here too
+        crate::components::compositor_drm::gamma_sync(self);
         if self.login.is_some() {
             return; // already locked
         }

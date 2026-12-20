@@ -130,6 +130,9 @@ A theme is a separate setting from a mode: a theme is how it looks, a mode is ho
   inside it already. `focus_follows_mouse` is the other direction.
 - `tearing = on` (default off): DRM page flips do not wait for vblank (lower latency, visible tearing). Falls back to a
   normal flip when the driver refuses; not verified on real hardware yet. Applied by `ctl reload`.
+- `night_light = off|on|auto` (default off), `night_temp = K` (1500 to 6500, default 4000), `night_start = HH:MM`, `night_end = HH:MM`,
+  `night_fade = M`: warms every screen whose driver has a gamma table; `auto` follows the clock and fades in and out. A client such
+  as gammastep or wlsunset (`wlr-gamma-control`) takes over a screen while it runs. Not verified on real hardware yet.
 - `max_fps = N` (default 0 = every refresh): the DRM backend draws at most N frames a second. The frame lands on a later vblank, so
   the real rate is the refresh divided by a whole number; with `vrr=on` it follows the draw time. `vrr=on` is only tried when the
   connector reports adaptive sync, else it is logged and ignored. Neither is verified on real hardware yet. Both, and tearing, are in
@@ -225,7 +228,16 @@ to do, not from reading their source for this list. "Checked" means looked for i
     nudge is tested), real monitors and docks, windows do not go back to the screen when it returns, a screen replaced on the
     same connector between two scans keeps its old mode, a session lock does not cover a screen plugged in while locked
     (it stays black).
-13. **Gamma / night light** (`wlr-gamma-control`) and a colour temperature timer. *(idea from GNOME, KDE)*
+13. **Gamma / night light** (done 2026-12-20, protocol and logic tested in the VM, the effect on a real screen NOT tested):
+    `wlr-gamma-control` (gammastep, wlsunset: one control per screen, its ramp wins while it lives and the screen goes back when
+    the client leaves; a table of the wrong size is a protocol error for that client) and a built-in night light:
+    `night_light = off|on|auto`, `night_temp`, `night_start`, `night_end`, `night_fade` (default 20:00 to 07:00, 30 minute
+    fades, 4000 K), picked up within a second, also from `ctl set night_light on`. The ramp is written to the crtc's gamma
+    table (`DRM_IOCTL_MODE_SETGAMMA`), only when it changes, and again after a VT switch. The VM's virtio screen has no table, so
+    the test sets `gamma_dry_run = on` (the desktop pretends to have 256 steps and only logs); the kelvin arithmetic, fades and
+    ramp shapes are unit tests. Not done: a real screen (item 2); drivers with a `GAMMA_LUT` property but no legacy gamma
+    ioctl; a screen without a table is only logged; no `ctl night` shortcut and no entry in the Ekrany menu yet; the day/night
+    switch uses the clock, not the sun. *(idea from GNOME, KDE)*
 14. **Portals for file chooser and the rest** (xdg-desktop-portal backend, or the GTK one wired in): Firefox and Godot open files
     through it. *(idea from KDE, GNOME)*
 15. **Window rules** by app id and title (monitor, workspace, floating, size), also reachable from `ctl`. *(idea from KDE KWin

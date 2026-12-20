@@ -242,6 +242,17 @@ pub struct Config {
     pub mouse_follows_focus: bool,
     /// `tearing = on`: page flips do not wait for vblank (lower latency, visible tearing); DRM only, falls back when the driver refuses
     pub tearing: bool,
+    /// `night_light = off|on|auto`: warm the screens (`on` all day, `auto` from `night_start` to `night_end`); needs a screen whose driver has a gamma table
+    pub night_light: String,
+    /// `night_temp = K`: the colour temperature of the night, 1500 to 6500 (6500 is no change)
+    pub night_temp: i32,
+    /// `night_start = HH:MM`, `night_end = HH:MM`: minutes after midnight
+    pub night_start: i32,
+    pub night_end: i32,
+    /// `night_fade = M`: minutes the warming takes to come in and to go out
+    pub night_fade: i32,
+    /// `gamma_dry_run = on`: pretend every screen has a 256 step gamma table and only log what would be written (tests in the VM, whose screens have none)
+    pub gamma_dry_run: bool,
     /// `max_fps = N`: the DRM backend draws at most N frames a second per screen (0 = every refresh, the default); lower than the refresh saves power and heat
     pub max_fps: i32,
     /// `restore = off`: do not start the apps of the last session again at start (components/restore.rs)
@@ -328,6 +339,12 @@ impl Default for Config {
             mouse_follows_focus: true,
             tearing: false,
             max_fps: 0,
+            night_light: "off".into(),
+            night_temp: 4000,
+            night_start: 20 * 60,
+            night_end: 7 * 60,
+            night_fade: 30,
+            gamma_dry_run: false,
             restore: true,
             corners: false,
             corner_radius: 16,
@@ -578,6 +595,12 @@ impl Config {
             "restore" => self.restore = matches!(val, "on" | "true" | "yes" | "1"),
             "tearing" => self.tearing = matches!(val, "on" | "true" | "yes" | "1"),
             "max_fps" => self.max_fps = n(val)?.clamp(0, 360),
+            "night_light" => self.night_light = match val { "off" | "on" | "auto" => val.into(), _ => return Err("night_light is off, on or auto".into()) },
+            "night_temp" => self.night_temp = n(val)?.clamp(1500, 6500),
+            "night_start" => self.night_start = crate::components::gamma::parse_hhmm(val).ok_or("night_start is HH:MM")? as i32,
+            "night_end" => self.night_end = crate::components::gamma::parse_hhmm(val).ok_or("night_end is HH:MM")? as i32,
+            "night_fade" => self.night_fade = n(val)?.clamp(0, 240),
+            "gamma_dry_run" => self.gamma_dry_run = matches!(val, "on" | "true" | "yes" | "1"),
             "focus_follows_mouse" => self.focus_follows_mouse = matches!(val, "on" | "true" | "yes" | "1"),
             "widgets" => self.widgets = matches!(val, "on" | "true" | "yes" | "1"),
             "enter" => self.enter = val.into(),

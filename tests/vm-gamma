@@ -1,0 +1,55 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: CONFIG=tests/vm-gamma.d SCRIPT=tests/vm-gamma OUTPUTS=1 ./devqemu headless
+# Night light and wlr-gamma-control. The VM's virtio screen has no gamma table, so the config sets gamma_dry_run and the
+# desktop logs what it would write; whether a real screen turns warm is NOT tested here.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+out=/tmp/probe; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+wait_log() { for _ in $(seq 60); do grep -q "$1" "$FD_LOG" && return 0; sleep 0.1; done; return 1; }
+wait_out() { for _ in $(seq 60); do grep -q "$2" "$out/$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+glines() { grep -o 'gamma Virtual-1: .*' "$FD_LOG"; }
+
+echo "== night light from the config"
+wait_log 'gamma Virtual-1: night 3500 K (dry run)' && ok "night light on warms the screen to 3500 K" || bad "no night 3500 K line: $(glines)"
+grep -q 'gamma table of 256 steps' "$FD_LOG" && ok "the screen's table size is logged" || bad "no table size line"
+
+echo "== a client sets a ramp (gammastep, wlsunset)"
+"$probe" gamma 5 > $out/g1 &
+g1=$!
+wait_out g1 '^gamma set' && ok "the desktop takes a gamma control and a full table" || bad "probe: $(cat $out/g1)"
+grep -q '^gamma 0 size 256' $out/g1 && ok "gamma_size is the table size, 256" || bad "size: $(head -2 $out/g1)"
+wait_log 'gamma Virtual-1: client ramp' && ok "the client's ramp replaces the night ramp" || bad "no client ramp line: $(glines)"
+
+echo "== a second control for the same screen"
+"$probe" gamma 1 > $out/g2
+grep -q '^gamma 0 failed' $out/g2 && ok "a second control is told failed while the first lives" || bad "second probe: $(cat $out/g2)"
+kill -0 $g1 2>/dev/null && ok "the first client is unharmed" || bad "the first probe died"
+
+echo "== the screen goes back when the client leaves"
+wait $g1
+grep -q '^gamma done' $out/g1 && ok "the client finished cleanly" || bad "first probe: $(tail -2 $out/g1)"
+n=$(glines | tail -1)
+[ "$n" = "gamma Virtual-1: night 3500 K (dry run)" ] && ok "the night ramp is back: '$n'" || bad "last gamma line: '$n'"
+
+echo "== a table that is too short"
+"$probe" gamma-short 1 > $out/g3 2>&1
+grep -q '^gamma error' $out/g3 && ok "a short table is a protocol error for that client" || bad "short table: $(cat $out/g3)"
+fd state json >/dev/null && ok "the desktop is still there" || bad "ctl state failed after the short table"
+sleep 1.2
+[ "$(glines | tail -1)" = "gamma Virtual-1: night 3500 K (dry run)" ] && ok "and the screen kept its night ramp" || bad "last gamma line: $(glines | tail -1)"
+
+echo "== switched off at run time"
+fd set night_light off >/dev/null
+wait_log 'gamma Virtual-1: neutral' && ok "ctl set night_light off turns it back to neutral" || bad "no neutral line: $(glines | tail -3)"
+fd set night_light auto >/dev/null; fd set night_start 00:00 >/dev/null; fd set night_end 00:00 >/dev/null; sleep 1.5
+[ "$(glines | tail -1)" = "gamma Virtual-1: neutral (dry run)" ] && ok "auto with start = end is no night" || bad "auto: $(glines | tail -1)"
+
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED; the end of the desktop log:"; tail -25 "$FD_LOG"; }
+[ "$fails" = 0 ]
