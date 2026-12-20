@@ -19,6 +19,7 @@
 //!   foreign-export  a toplevel that exports itself (xdg-foreign v2) and prints "foreign handle H"
 //!   foreign-import  a toplevel that makes the window with the handle in $PROBE_HANDLE its parent (as a portal's file chooser does)
 //!   wlrcopy   wlr-screencopy of every screen into a shm buffer; prints "wlrcopy N buffer FMT WxH stride S", then "wlrcopy N ready WxH nonblack=P" (percent) or "wlrcopy N failed"; env PROBE_REGION=x,y,w,h (screen 0 only), PROBE_DAMAGE=1 (copy_with_damage), PROBE_TWICE=1 (copy the frame twice: a protocol error), PROBE_BADSIZE=1 (a buffer one pixel too narrow: a protocol error)
+//!   sandbox   makes a security context (what Flatpak does), connects to its socket and lists the globals that sandboxed client sees as "sandbox global NAME"; then closes the context and prints "sandbox socket closed" or "sandbox socket still open"
 //!   gamma-short  the same, but writes a table that is too short: the desktop must answer with a protocol error
 //! It stays SECONDS (default 8) so a test can drive the desktop meanwhile.
 
@@ -31,6 +32,7 @@ use wayland_client::{
     },
 };
 use wayland_protocols_wlr::gamma_control::v1::client::{zwlr_gamma_control_manager_v1, zwlr_gamma_control_v1};
+use wayland_protocols::wp::security_context::v1::client::{wp_security_context_manager_v1, wp_security_context_v1};
 use wayland_protocols_wlr::screencopy::v1::client::{zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1};
 use wayland_protocols::xdg::foreign::zv2::client::{zxdg_exported_v2, zxdg_exporter_v2, zxdg_imported_v2, zxdg_importer_v2};
 use wayland_protocols::{
@@ -636,12 +638,62 @@ fn wlrcopy_probe(conn: &Connection) {
     drop(keep);
 }
 
+/// The security-context probe: what a sandboxed program sees.
+delegate_noop!(G: wp_security_context_manager_v1::WpSecurityContextManagerV1);
+delegate_noop!(G: wp_security_context_v1::WpSecurityContextV1);
+
+fn sandbox_probe(conn: &Connection) {
+    use std::os::fd::FromRawFd;
+    use std::os::unix::net::{UnixListener, UnixStream};
+    let (globals, mut queue) = registry_queue_init::<G>(conn).unwrap();
+    let qh = queue.handle();
+    let Ok(mgr) = globals.bind::<wp_security_context_manager_v1::WpSecurityContextManagerV1, _, _>(&qh, 1..=1, ()) else {
+        say("sandbox error: no wp_security_context_manager_v1");
+        std::process::exit(2);
+    };
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
+    let path = format!("{dir}/probe-sandbox-{}.sock", std::process::id());
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).unwrap();
+    // the sandbox keeps the write end; the desktop gets the read end and stops listening when the write end closes
+    let mut fds = [0i32; 2];
+    // SAFETY: pipe fills two fresh fds that the Files below own.
+    let (rd, wr) = unsafe {
+        assert_eq!(libc::pipe(fds.as_mut_ptr()), 0);
+        (std::fs::File::from_raw_fd(fds[0]), std::fs::File::from_raw_fd(fds[1]))
+    };
+    let ctx = mgr.create_listener(listener.as_fd(), rd.as_fd(), &qh, ());
+    ctx.set_sandbox_engine("wlprobe".into());
+    ctx.set_app_id("org.example.Sandboxed".into());
+    ctx.commit();
+    queue.roundtrip(&mut G { sizes: Vec::new() }).unwrap();
+    drop(listener);
+    drop(rd);
+    // a client of the sandbox socket
+    let stream = UnixStream::connect(&path).expect("connect to the sandbox socket");
+    let inner = Connection::from_socket(stream).unwrap();
+    let (iglobals, _q) = registry_queue_init::<G>(&inner).unwrap();
+    for g in iglobals.contents().clone_list() {
+        say(&format!("sandbox global {} {}", g.interface, g.version));
+    }
+    drop(wr);
+    drop(ctx);
+    let _ = queue.roundtrip(&mut G { sizes: Vec::new() });
+    std::thread::sleep(Duration::from_millis(600));
+    say(if UnixStream::connect(&path).is_ok() { "sandbox socket still open" } else { "sandbox socket closed" });
+    let _ = std::fs::remove_file(&path);
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().unwrap_or_else(|| "window".into());
     let secs: u64 = args.next().and_then(|s| s.parse().ok()).unwrap_or(8);
     let app_id = args.next().unwrap_or_else(|| "probe.main".into());
     let conn = Connection::connect_to_env().expect("no Wayland display");
+    if mode == "sandbox" {
+        sandbox_probe(&conn);
+        return;
+    }
     if mode == "wlrcopy" {
         wlrcopy_probe(&conn);
         return;

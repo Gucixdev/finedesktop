@@ -9,10 +9,39 @@ use smithay::{
 
 use crate::Desktop;
 
+/// More than this many starts in `WINDOW` and the desktop stops trying: an X server that dies at once would otherwise loop.
+const MAX_STARTS: usize = 4;
+const WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+const DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// The X server died (the window manager lost its connection): its windows are gone, start a new server after a short
+/// pause. Programs that were using the old one have lost their windows, as with any X server that crashes; new ones find
+/// the new `DISPLAY`.
+pub fn restart(state: &mut Desktop) {
+    state.xwm = None;
+    if let Some(token) = state.xwayland_source.take() {
+        state.loop_handle.remove(token);
+    }
+    let now = std::time::Instant::now();
+    state.xwayland_starts.retain(|t| now.duration_since(*t) < WINDOW);
+    if state.xwayland_starts.len() >= MAX_STARTS {
+        tracing::warn!("xwayland: it died {MAX_STARTS} times in a minute, X11 programs will not run until the desktop restarts");
+        return;
+    }
+    let handle = state.loop_handle.clone();
+    let timer = smithay::reexports::calloop::timer::Timer::from_duration(DELAY);
+    let again = handle.clone();
+    let _ = handle.insert_source(timer, move |_, _, state| {
+        start(state, &again);
+        smithay::reexports::calloop::timer::TimeoutAction::Drop
+    });
+}
+
 pub fn start(state: &mut Desktop, handle: &LoopHandle<'static, Desktop>) {
     if !state.config.xwayland {
         return;
     }
+    state.xwayland_starts.push(std::time::Instant::now());
     // the sockets live in /tmp/.X11-unix, which a fresh system (or a read-only root with a tmpfs /tmp) may not have yet
     {
         use std::os::unix::fs::PermissionsExt;
@@ -53,7 +82,8 @@ pub fn start(state: &mut Desktop, handle: &LoopHandle<'static, Desktop>) {
         }
         XWaylandEvent::Error => tracing::warn!("xwayland: the X server exited while starting"),
     });
-    if let Err(e) = inserted {
-        tracing::warn!("xwayland: {e}");
+    match inserted {
+        Ok(token) => state.xwayland_source = Some(token),
+        Err(e) => tracing::warn!("xwayland: {e}"),
     }
 }

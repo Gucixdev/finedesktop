@@ -29,6 +29,10 @@ pub struct GammaData {
 }
 
 impl GlobalDispatch<ZwlrGammaControlManagerV1, ()> for Desktop {
+    fn can_view(client: Client, _: &()) -> bool {
+        !crate::state::sandboxed(&client)
+    }
+
     fn bind(_: &mut Self, _: &DisplayHandle, _: &Client, resource: New<ZwlrGammaControlManagerV1>, _: &(), init: &mut DataInit<'_, Self>) {
         init.init(resource, ());
     }

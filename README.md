@@ -192,8 +192,10 @@ to do, not from reading their source for this list. "Checked" means looked for i
    Seen in the VM with a real X11 client (`tests/x11probe`): window on monitor 2, dialog 160x100 centred, closing, a screenshot
    (blue window filling the tile, dialog on top). The clipboard and the primary selection
    work both ways between X11 and Wayland programs (done 2026-12-20, `tests/vm-xclip`: 13 ok, with `x11probe` as the X11 side and
-   `wl-copy`/`wl-paste`; what a Wayland program copies stays pasteable in X11 after it closed). **Not done yet**: drag and drop, X11 window move/resize by the user (the layout places them), restarting a crashed
-   Xwayland.
+   `wl-copy`/`wl-paste`; what a Wayland program copies stays pasteable in X11 after it closed). A crashed X server is restarted (done 2026-12-20, `tests/vm-xrestart`, 11 ok: `kill -9` on Xwayland; its windows leave the layout, a
+   new server is ready after half a second, programs started later get a window; after 4 starts in a minute the desktop stops
+   trying, so a server that dies at once does not loop). Programs that were using the old server lose their windows, as with
+   any X server crash. **Not done yet**: drag and drop, X11 window move/resize by the user (the layout places them).
 7. **Screenshots and screen recording**: **mostly done**. `ext-image-copy-capture-v1` on outputs works (shm buffers, no cursor in the
    picture, `screencopy = off` hides it, read at start): `grim` captures one monitor or both, seen in the VM (pixel counts of a
    known window). `wlr-screencopy-unstable-v1` v3 is hand-written (`handlers/screencopy.rs`, smithay has no server side): whole
@@ -215,8 +217,8 @@ to do, not from reading their source for this list. "Checked" means looked for i
 10. **Input methods** (done 2026-12-20, tested in the VM): `text-input-v3`, `input-method-v2` and `virtual-keyboard` (an IME such as
     fcitx5 or ibus, an on-screen keyboard, `wtype`); `input_methods = off` hides all three. The VM test commits a string from a
     test input method into a text field and types a key through a virtual keyboard. Not done: `input-method` popups are tracked
-    but their placement next to the cursor is not checked with a real IME (fcitx5/ibus are not tested), and any program on the
-    socket may inject keys (no per-client gate; `security-context` is listed under item 14 as not done).
+    but their placement next to the cursor is not checked with a real IME (fcitx5/ibus are not tested), and any ordinary program on the
+    socket may inject keys (a program in a Flatpak sandbox may not: item 14, `security-context`).
 11. **Fractional scale and HiDPI per screen** (done 2026-12-20, tested in the VM): `output = NAME scale=1.5` (0.5 to 4). The
     screen's room is its pixels divided by the scale, windows learn it through `wp_fractional_scale` and `preferred_buffer_scale`
     (sent again when a window moves to a screen with another scale), the bar and panels are enlarged, the pointer and
@@ -253,10 +255,17 @@ to do, not from reading their source for this list. "Checked" means looked for i
     backend appears, then exports a window from one client, imports it from another that is born on the other monitor, and
     checks it floats, centred, on the parent's monitor. Not done: **screen sharing** (the ScreenCast portal needs a backend;
     `xdg-desktop-portal-wlr` needs `wlr-screencopy`, which the desktop has since 2026-12-20 (item 7), but that backend
-    is not installed here and needs PipeWire too, so it is untried; the installed hyprland one needs Hyprland's own protocols), the Screenshot portal, `security-context` (Flatpak sandboxes and a per-client gate for the virtual
-    keyboard and screen capture), `xdg-dialog` (modal hint), the real Firefox and Godot dialogs (only the portal path was
+    is not installed here and needs PipeWire too, so it is untried; the installed hyprland one needs Hyprland's own protocols), the Screenshot portal, `xdg-dialog` (modal hint), the real Firefox and Godot dialogs (only the portal path was
     driven, by `gdbus`), and a portal dialog without a parent still takes a tile (a window rule, item 15, would float it).
-    That the session export reaches the real user bus is not tested (the guest runs no user bus of its own). *(idea from KDE, GNOME)*
+    That the session export reaches the real user bus is not tested (the guest runs no user bus of its own).
+    **`security-context` is done** (2026-12-20, `tests/vm-sandbox`, 25 ok, and the test fails when the filter is off): a sandbox such as
+    Flatpak makes a socket through `wp_security_context_v1`, the desktop listens on it and logs the engine and app id, and a
+    program that connects there does not see the security-context manager (no nesting), screen capture (both protocols),
+    gamma control, virtual keyboard, input method, session lock, clipboard managers (`wlr` and `ext` data control), the window
+    list (`ext-foreign-toplevel-list`) and layer shell; it keeps the ordinary ones (compositor, xdg-shell, seat, clipboard
+    through the data device, text input, ...). The socket stops when the sandbox closes its end. Not done: the app id is not
+    yet usable in window rules or shown in the title, no per-app permission to open a hole (a screen-sharing portal would
+    need one), and `ctl` and the X server are outside this gate (a sandbox must not be given them; Flatpak does not). *(idea from KDE, GNOME)*
 15. **Window rules** (done 2026-12-20, tested in the VM): by app id and now also by title; monitor, workspace, name, tags, and new
     `float=on` and `size=WxH`; `ctl win ID float|tile` and `ctl open ... float=on size=WxH` reach the same from a script. Not done:
     a title that changes after the first look is not matched again; no rule on a window's role or a regex; no "remember this

@@ -126,6 +126,9 @@ pub struct Desktop {
     /// X11 programs (components/xwayland.rs): its window manager once the server is ready, the `DISPLAY` it listens on
     pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
     pub xwm: Option<smithay::xwayland::X11Wm>,
+    /// the event source of the running X server (removed when it is replaced) and when it was started, for the restart limit
+    pub xwayland_source: Option<smithay::reexports::calloop::RegistrationToken>,
+    pub xwayland_starts: Vec<std::time::Instant>,
     /// X11 windows that no workspace owns (menus, tooltips: override-redirect), drawn where they put themselves
     pub x11_free: Vec<smithay::desktop::Window>,
     /// screen capture by other programs (handlers/capture.rs): the globals, the open sessions, the frames waiting for the next draw
@@ -157,6 +160,7 @@ pub struct Desktop {
     pub copy_sessions: Vec<smithay::wayland::image_copy_capture::Session>,
     /// wlr-screencopy frames that have a buffer and wait for the next draw of their screen
     pub wlr_frames: Vec<crate::handlers::screencopy::Pending>,
+    pub security_context: smithay::wayland::security_context::SecurityContextState,
     pub copy_frames: Vec<(smithay::output::Output, smithay::wayland::image_copy_capture::Frame)>,
     /// the bar program: running, and painting in our place (components/barproc.rs)
     pub barsup: crate::components::barproc::Supervisor,
@@ -227,7 +231,7 @@ impl Desktop {
         let xdg_activation_state = smithay::wayland::xdg_activation::XdgActivationState::new::<Self>(&dh);
         let xwayland_shell_state = smithay::wayland::xwayland_shell::XWaylandShellState::new::<Self>(&dh);
         let cursor_shape_state = smithay::wayland::cursor_shape::CursorShapeManagerState::new::<Self>(&dh);
-        let layer_shell_state = smithay::wayland::shell::wlr_layer::WlrLayerShellState::new::<Self>(&dh);
+        let layer_shell_state = smithay::wayland::shell::wlr_layer::WlrLayerShellState::new_with_filter::<Self, _>(&dh, |c| !sandboxed(c));
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let popups = PopupManager::default();
 
@@ -237,9 +241,9 @@ impl Desktop {
         let data_device_state = DataDeviceState::new::<Self>(&dh);
         let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let wlr_data_control_state =
-            wlr_data_control::DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_| true);
+            wlr_data_control::DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |c| !sandboxed(c));
         let ext_data_control_state =
-            ext_data_control::DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |_| true);
+            ext_data_control::DataControlState::new::<Self, _>(&dh, Some(&primary_selection_state), |c| !sandboxed(c));
 
         // A seat is a group of keyboards, pointer and touch devices.
         // A seat typically has a pointer and maintains a keyboard focus and a pointer focus.
@@ -253,20 +257,21 @@ impl Desktop {
         let screencopy = config.screencopy;
         let idle_notifier_state = smithay::wayland::idle_notify::IdleNotifierState::new(&dh, event_loop.handle());
         let shortcuts_inhibit_state = smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState::new::<Self>(&dh);
-        let foreign_list_state = smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new::<Self>(&dh);
+        let foreign_list_state = smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new_with_filter::<Self>(&dh, |c| !sandboxed(c));
         let im = config.input_methods;
         let text_input_state = smithay::wayland::text_input::TextInputManagerState::new::<Self>(&dh);
-        let input_method_state = smithay::wayland::input_method::InputMethodManagerState::new::<Self, _>(&dh, move |_| im);
-        let virtual_keyboard_state = smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState::new::<Self, _>(&dh, move |_| im);
+        let input_method_state = smithay::wayland::input_method::InputMethodManagerState::new::<Self, _>(&dh, move |c| im && !sandboxed(c));
+        let virtual_keyboard_state = smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState::new::<Self, _>(&dh, move |c| im && !sandboxed(c));
         let fractional_scale_state = smithay::wayland::fractional_scale::FractionalScaleManagerState::new::<Self>(&dh);
         let xdg_foreign_state = smithay::wayland::xdg_foreign::XdgForeignState::new::<Self>(&dh);
         let _ = dh.create_global::<Self, smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1, ()>(1, ());
-        let session_lock_state = smithay::wayland::session_lock::SessionLockManagerState::new::<Self, _>(&dh, |_| true);
+        let session_lock_state = smithay::wayland::session_lock::SessionLockManagerState::new::<Self, _>(&dh, |c| !sandboxed(c));
+        let security_context = smithay::wayland::security_context::SecurityContextState::new::<Self, _>(&dh, |c| !sandboxed(c));
         let image_capture_source = smithay::wayland::image_capture_source::ImageCaptureSourceState::new();
         let output_capture_source =
-            smithay::wayland::image_capture_source::OutputCaptureSourceState::new_with_filter::<Self, _>(&dh, move |_| screencopy);
+            smithay::wayland::image_capture_source::OutputCaptureSourceState::new_with_filter::<Self, _>(&dh, move |c| screencopy && !sandboxed(c));
         let _ = dh.create_global::<Self, smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1, bool>(3, screencopy);
-        let image_copy_capture = smithay::wayland::image_copy_capture::ImageCopyCaptureState::new_with_filter::<Self, _>(&dh, move |_| screencopy);
+        let image_copy_capture = smithay::wayland::image_copy_capture::ImageCopyCaptureState::new_with_filter::<Self, _>(&dh, move |c| screencopy && !sandboxed(c));
         seat.add_keyboard(Self::xkb(&config), config.kb_repeat_delay, config.kb_repeat_rate).unwrap();
 
         // Notify clients that we have a pointer (mouse)
@@ -344,6 +349,8 @@ impl Desktop {
             cursor_typing: false,
             xwayland_shell_state,
             xwm: None,
+            xwayland_source: None,
+            xwayland_starts: Vec::new(),
             x11_free: Vec::new(),
             image_capture_source,
             output_capture_source,
@@ -362,6 +369,7 @@ impl Desktop {
             gamma_claim: Default::default(),
             sess_lock: None,
             copy_sessions: Vec::new(),
+            security_context,
             copy_frames: Vec::new(),
             wlr_frames: Vec::new(),
             barsup: Default::default(),
@@ -474,6 +482,15 @@ pub fn set_surface_scale(surface: &WlSurface, scale: f64) {
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    /// set for a client that came in through a `wp_security_context` socket (a Flatpak app): it sees fewer globals
+    pub sandbox: Option<smithay::wayland::security_context::SecurityContext>,
+}
+
+/// Is this client in a sandbox (connected through a security context)? Sandboxed clients do not see the globals that
+/// read other programs or drive the machine: screen capture, gamma, virtual keyboards, input methods, the session
+/// lock, clipboard managers, the window list, layer surfaces, and the security-context manager itself.
+pub fn sandboxed(client: &smithay::reexports::wayland_server::Client) -> bool {
+    client.get_data::<ClientState>().is_some_and(|s| s.sandbox.is_some())
 }
 
 impl ClientData for ClientState {

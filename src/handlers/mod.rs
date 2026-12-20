@@ -245,4 +245,25 @@ impl smithay::wayland::xdg_foreign::XdgForeignHandler for Desktop {
     }
 }
 
+/// A sandbox (Flatpak, bwrap) made a socket for its programs: whatever connects there is a sandboxed client, which sees
+/// fewer globals (`state::sandboxed`). The listener ends when the sandbox closes its end.
+impl smithay::wayland::security_context::SecurityContextHandler for Desktop {
+    fn context_created(
+        &mut self,
+        source: smithay::wayland::security_context::SecurityContextListenerSource,
+        context: smithay::wayland::security_context::SecurityContext,
+    ) {
+        tracing::info!(engine = ?context.sandbox_engine, app = ?context.app_id, "a sandbox listens for its programs");
+        let inserted = self.loop_handle.insert_source(source, move |stream, _, state| {
+            let data = crate::state::ClientState { sandbox: Some(context.clone()), ..Default::default() };
+            if let Err(e) = state.display_handle.insert_client(stream, std::sync::Arc::new(data)) {
+                tracing::warn!("a sandboxed program could not connect: {e}");
+            }
+        });
+        if let Err(e) = inserted {
+            tracing::warn!("security context: {e}");
+        }
+    }
+}
+
 smithay::delegate_dispatch2!(Desktop);

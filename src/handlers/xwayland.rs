@@ -186,6 +186,22 @@ impl XwmHandler for Desktop {
         }
     }
 
+    /// The X server died or closed its connection. Every X11 window is gone with it: take them out of the layout, then
+    /// start a new server (`components/xwayland.rs`, at most a few times a minute).
+    fn disconnected(&mut self, _xwm: XwmId) {
+        let mut windows: Vec<X11Surface> = self.x11_free.iter().filter_map(|w| w.x11_surface().cloned()).collect();
+        for m in &self.mons {
+            for ws in &m.ws {
+                windows.extend(ws.clients.iter().filter_map(|c| c.x11_surface().cloned()));
+            }
+        }
+        tracing::warn!(windows = windows.len(), "xwayland: the X server went away; its windows are closed and a new one starts");
+        for w in &windows {
+            self.forget_x11(w);
+        }
+        crate::components::xwayland::restart(self);
+    }
+
     fn resize_request(&mut self, _xwm: XwmId, _window: X11Surface, _button: u32, _edge: ResizeEdge) {}
 
     fn move_request(&mut self, _xwm: XwmId, _window: X11Surface, _button: u32) {}

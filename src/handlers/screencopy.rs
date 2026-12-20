@@ -50,8 +50,8 @@ impl GlobalDispatch<ZwlrScreencopyManagerV1, bool> for Desktop {
         init.init(resource, Arc::new(AtomicBool::new(false)));
     }
 
-    fn can_view(_: Client, on: &bool) -> bool {
-        *on
+    fn can_view(client: Client, on: &bool) -> bool {
+        *on && !crate::state::sandboxed(&client)
     }
 }
 

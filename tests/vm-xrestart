@@ -1,0 +1,51 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: cargo build -p x11probe && SCRIPT=tests/vm-xrestart OUTPUTS=1 ./devqemu headless
+# A crashed X server: its windows leave the layout, a new server starts, X11 programs work again; one that dies again and
+# again is given up on (no loop), and the desktop itself keeps running through all of it.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+x11=$FD_REPO/target/debug/x11probe
+out=/tmp/xr; mkdir -p $out
+wait_log() { for _ in $(seq ${2:-100}); do [ "$(grep -c "$1" "$FD_LOG")" -ge "${3:-1}" ] && return 0; sleep 0.1; done; return 1; }
+has_win() { fd state json | python3 -c '
+import json,sys
+print(sum(1 for m in json.load(sys.stdin)["monitors"] for w in m["windows"] if w["app"]==sys.argv[1]))' "$1"; }
+wait_win() { for _ in $(seq 100); do [ "$(has_win $1)" -ge 1 ] && return 0; sleep 0.1; done; return 1; }
+xpid() { pgrep -x Xwayland | head -1; }
+sleep 2
+
+echo "== an X11 window, then the server is killed"
+fd open "$x11 xr1 12 > $out/a" >/dev/null
+wait_win xr1 && ok "the X11 window is in the layout" || bad "the X11 window never appeared (DISPLAY=${DISPLAY:-unset})"
+before=$(grep -c 'xwayland ready' "$FD_LOG")
+pid=$(xpid); [ -n "$pid" ] && ok "Xwayland runs (pid $pid)" || bad "no Xwayland process"
+kill -9 "$pid"
+wait_log 'the X server went away' 100 && ok "the desktop noticed that the X server died" || bad "no 'went away' line"
+[ "$(has_win xr1)" = 0 ] && ok "the dead server's window left the layout" || bad "the window is still listed: $(has_win xr1)"
+wait_log 'xwayland ready' 100 $((before + 1)) && ok "a new X server is ready" || bad "no new 'xwayland ready' ($(grep -c 'xwayland ready' "$FD_LOG") in total)"
+new=$(xpid); [ -n "$new" ] && [ "$new" != "$pid" ] && ok "it is a new process ($new)" || bad "no new Xwayland process"
+
+echo "== X11 programs work again"
+sleep 1
+fd open "$x11 xr2 8 > $out/b" >/dev/null
+wait_win xr2 && ok "a program started after the restart gets a window" || bad "no window after the restart: $(cat $out/b | head -3)"
+fd state json > /dev/null && ok "the desktop answers ctl" || bad "ctl does not answer"
+
+echo "== an X server that keeps dying is given up on"
+for i in 1 2 3 4 5; do
+    for _ in $(seq 60); do p=$(xpid); [ -n "$p" ] && [ "$p" != "$pid" ] && break; sleep 0.2; done
+    [ -n "$p" ] && kill -9 "$p" 2>/dev/null; pid=$p
+    sleep 1.5
+done
+grep -q 'died 4 times in a minute' "$FD_LOG" && ok "after four starts in a minute it stops trying (logged)" || bad "no 'gave up' line; starts: $(grep -c 'xwayland ready' "$FD_LOG")"
+n=$(grep -c 'xwayland ready' "$FD_LOG")
+[ "$n" -le 5 ] && ok "no restart loop: $n servers started in all" || bad "$n servers started"
+fd state json > /dev/null && ok "the desktop still answers ctl" || bad "ctl does not answer"
+echo "== log"; grep -E 'WARN|ERROR' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+# the X11 test programs panic when their server is killed under them, which is expected; only the desktop's own panics count
+grep panicked "$FD_LOG" | grep -qv 'tests/x11probe' && bad "the desktop panicked"
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]

@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-sandbox OUTPUTS=1 ./devqemu headless
+# security-context (what Flatpak uses): a program that connects through a sandbox socket sees fewer globals.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+probe=$FD_REPO/target/debug/wlprobe
+out=/tmp/sb; mkdir -p $out
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+
+"$probe" globals > $out/normal 2>&1
+grep -q 'wp_security_context_manager_v1' $out/normal && ok "an ordinary program sees wp_security_context_manager_v1" || bad "no security context manager: $(grep -c . $out/normal) globals"
+"$probe" sandbox > $out/sb 2>&1
+n=$(grep -c '^sandbox global' $out/sb)
+[ "$n" -gt 10 ] && ok "a sandboxed program connected and sees $n globals" || bad "sandbox probe: $(head -5 $out/sb)"
+for g in wl_compositor xdg_wm_base wl_seat wl_shm wl_data_device_manager wp_viewporter zwp_text_input_manager_v3 wp_fractional_scale_manager_v1; do
+    grep -q "^sandbox global $g " $out/sb && ok "the sandbox keeps $g" || bad "the sandbox lost $g"
+done
+for g in wp_security_context_manager_v1 zwlr_screencopy_manager_v1 ext_image_copy_capture_manager_v1 ext_output_image_capture_source_manager_v1 zwlr_gamma_control_manager_v1 zwp_virtual_keyboard_manager_v1 zwp_input_method_manager_v2 ext_session_lock_manager_v1 zwlr_data_control_manager_v1 ext_data_control_manager_v1 ext_foreign_toplevel_list_v1 zwlr_layer_shell_v1; do
+    grep -q "^global $g " $out/normal || { echo "note: $g is not offered to ordinary programs either"; continue; }
+    grep -q "^sandbox global $g " $out/sb && bad "the sandbox sees $g" || ok "the sandbox does not see $g"
+done
+grep -q 'sandbox socket closed' $out/sb && ok "when the sandbox closes its end, the socket stops accepting" || bad "socket: $(tail -2 $out/sb)"
+grep -q 'a sandbox listens for its programs' "$FD_LOG" && grep -q 'org.example.Sandboxed' "$FD_LOG" && ok "the desktop logged the sandbox engine and app id" || bad "no log line about the sandbox"
+"$probe" globals 2>&1 | grep -q 'zwlr_screencopy_manager_v1' && ok "ordinary programs still see screen capture afterwards" || bad "screen capture vanished for ordinary programs"
+echo "== log"; grep -E 'WARN|ERROR|panick' "$FD_LOG" | grep -v 'non-existent source\|font \|mode property blob' | head -10
+grep -q panick "$FD_LOG" && bad "the desktop panicked"
+[ "$fails" = 0 ] && echo "ALL OK" || { echo "$fails check(s) FAILED"; tail -20 "$FD_LOG"; }
+[ "$fails" = 0 ]
