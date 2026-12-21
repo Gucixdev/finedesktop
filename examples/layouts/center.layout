@@ -1,0 +1,16 @@
+# center: the master in the middle, the other windows on both sides of it, alternating right, left, right ...
+# (`ctl mfact` sets the width of the master)
+m = n - 1
+nr = ceil(m / 2)                      # windows on the right
+nl = m - nr                           # windows on the left
+mw = if(m == 0, aw, round(aw * mfact))
+sw = if(nl > 0, floor((aw - mw) / 2), 0)
+rw = aw - mw - sw
+
+each side = if(i == 0, 0, if(mod(i - 1, 2) == 0, 1, -1))
+each j = floor((i - 1) / 2)           # place on its side
+each cnt = if(side == 1, nr, nl)
+x = ax + if(side == 0, sw, if(side == 1, sw + mw, 0))
+w = if(side == 0, mw, if(side == 1, rw, sw))
+y = if(side == 0, ay, ay + cut(ah, cnt, j))
+h = if(side == 0, ah, cut(ah, cnt, j + 1) - cut(ah, cnt, j))

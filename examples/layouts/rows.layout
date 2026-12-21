@@ -1,0 +1,5 @@
+# rows: every window the full width, one under another
+grid.cols = 1
+grid.rows = n
+leaf.x = 0
+leaf.y = i

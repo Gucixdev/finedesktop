@@ -1,0 +1,7 @@
+# mastertop: the master on top over the full width, the others side by side under it
+m = n - 1
+mh = if(m == 0, ah, round(ah * mfact))
+x = if(i == 0, ax, ax + cut(aw, m, i - 1))
+y = if(i == 0, ay, ay + mh)
+w = if(i == 0, aw, cut(aw, m, i) - cut(aw, m, i - 1))
+h = if(i == 0, mh, ah - mh)

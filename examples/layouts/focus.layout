@@ -1,0 +1,8 @@
+# focus: the window that has the focus is big on the left, the others are stacked on the right (the big one follows the focus)
+m = n - 1
+mw = if(m == 0, aw, round(aw * mfact))
+each o = i - (i > focus)              # place among the others
+x = if(i == focus, ax, ax + mw)
+w = if(i == focus, mw, aw - mw)
+y = if(i == focus, ay, ay + cut(ah, m, o))
+h = if(i == focus, ah, cut(ah, m, o + 1) - cut(ah, m, o))

@@ -1,0 +1,108 @@
+#!/usr/bin/bash
+# Runs inside the devqemu guest: SCRIPT=tests/vm-layout OUTPUTS=1 ./devqemu headless
+# Layouts as files (layouts/NAME.layout in the config directory): a file written while the desktop runs becomes a layout within
+# a second, an edit is applied to the windows at once, a broken edit keeps the working version and says why, a file that goes
+# away does not leave the windows without a place. The desktop is never restarted.
+fails=0
+trap 'cp "$FD_LOG" "$FD_REPO/.devqemu/fd.log" 2>/dev/null' EXIT
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails+1)); }
+fd() { "$FD" ctl "$@"; }
+probe=$FD_REPO/target/debug/wlprobe
+for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do sock=${s##*/}; done
+export WAYLAND_DISPLAY=$sock
+dir=${FD_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/finedesktop}/layouts
+mkdir -p "$dir" || bad "cannot make $dir"
+ex=$FD_REPO/examples/layouts
+
+# "name x y w h" for l1 l2 l3, then the layout name of the screen
+geo() { fd state json | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+for m in d["monitors"]:
+    for w in m["windows"]:
+        if w["app"] in ("l1","l2","l3") and w["geometry"]: print(w["app"], *w["geometry"])
+    print("layout", m["layout"]); break'; }
+# wait until the check (python expression on a b c = the windows in layout order, newest first: l3 l2 l1, rows [x,y,w,h], and L the
+# layout name) is true, at most 5 s. wlprobe draws 300x200 whatever it is told, so only positions are read here; sizes are read
+# from what the desktop asked the probe (configure).
+until_geo() {
+  local expr=$1 r
+  for _ in $(seq 50); do
+    r=$(geo | python3 -c '
+import sys
+g={}; L=""
+for l in sys.stdin:
+    p=l.split()
+    if p[0]=="layout": L=p[1]
+    else: g[p[0]]=list(map(int,p[1:]))
+try:
+    a,b,c=g["l3"],g["l2"],g["l1"]; print("yes" if ('"$expr"') else "no")
+except Exception as e: print("no")')
+    [ "$r" = yes ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+size_ok='a[2]>50 and b[2]>50 and c[2]>50 and a[3]>20 and b[3]>20 and c[3]>20'
+conf() { grep '^toplevel 0 configure' /tmp/$1.out | tail -1 | sed 's/.*configure //'; }
+
+for n in 1 2 3; do "$probe" window 120 l$n >/tmp/l$n.out 2>&1 & sleep 0.5; done
+until_geo "$size_ok" && ok "three windows are up" || bad "windows did not come up: $(geo | tr '\n' ' ')"
+fdpid=$FD_PID
+echo "== a file written now becomes a layout"
+cp "$ex/columns.layout" "$dir/columns.layout"
+for _ in $(seq 50); do fd layouts | grep -qw columns && break; sleep 0.1; done
+fd layouts | grep -qw columns && ok "ctl layouts lists the new file ($(fd layouts | tr '\n' ' '))" || bad "layouts: $(fd layouts)"
+fd layouts | grep -qw tile && ok "the built-in ones are still there" || bad "no built-in tile in: $(fd layouts)"
+fd layout columns >/dev/null
+until_geo "L=='columns' and a[0]<b[0]<c[0] and a[1]==b[1]==c[1]" \
+  && ok "columns: side by side, one row ($(geo | tr '\n' ' '))" || bad "columns: $(geo | tr '\n' ' ')"
+sleep 0.5
+w1=$(conf l1); w2=$(conf l2); w3=$(conf l3)
+python3 -c '
+import sys
+s=[tuple(map(int,x.split("x"))) for x in sys.argv[1:]]
+sys.exit(0 if len(set(h for _,h in s))==1 and max(w for w,_ in s)-min(w for w,_ in s)<=2 and 400<min(w for w,_ in s)<450 else 1)' "$w1" "$w2" "$w3" \
+  && ok "and each was asked for a third of the width and the whole height ($w1 $w2 $w3)" || bad "configure sizes: $w1 $w2 $w3"
+echo "== an edit is applied while the desktop runs"
+cp "$ex/rows.layout" "$dir/columns.layout"
+until_geo "a[0]==b[0]==c[0] and a[1]<b[1]<c[1]" \
+  && ok "the same name now stacks the windows ($(geo | tr '\n' ' '))" || bad "rows: $(geo | tr '\n' ' ')"
+[ "$(fd state json | python3 -c 'import json,sys; print(json.load(sys.stdin)["monitors"][0]["layout"])')" = columns ] && ok "the layout is still called columns" || bad "name changed"
+kill -0 "$fdpid" 2>/dev/null && ok "the desktop was not restarted (pid $fdpid)" || bad "desktop gone"
+echo "== a broken edit"
+before=$(geo)
+echo 'x = (' >"$dir/columns.layout"
+for _ in $(seq 50); do grep -q 'layout columns: line' "$FD_LOG" && break; sleep 0.1; done
+grep -q 'layout columns: line 1' "$FD_LOG" && ok "the log says what is wrong: $(grep -m1 'layout columns: line' "$FD_LOG" | sed 's/.*layout columns/layout columns/')" || bad "no error in the log"
+sleep 1.5
+[ "$(geo)" = "$before" ] && ok "the windows stay where the last good file put them" || bad "windows moved on a broken file"
+echo "== a tree and cells"
+cat >"$dir/tree.layout" <<'EOT'
+branch.dir = mod(branch.depth, 2)
+branch.ratio = mfact
+EOT
+for _ in $(seq 50); do fd layouts | grep -qw tree && break; sleep 0.1; done
+fd layout tree >/dev/null
+until_geo "L=='tree' and a[0]<b[0] and b[0]==c[0] and b[1]<c[1]" && ok "tree: the first window left, the others split again ($(geo | tr '\n' ' '))" || bad "tree: $(geo | tr '\n' ' ')"
+cp "$ex/center.layout" "$dir/center.layout"
+for _ in $(seq 50); do fd layouts | grep -qw center && break; sleep 0.1; done
+fd layout center >/dev/null
+until_geo "L=='center' and c[0]<a[0]<b[0] and a[1]==b[1]==c[1]" && ok "center: the master between the two others ($(geo | tr '\n' ' '))" || bad "center: $(geo | tr '\n' ' ')"
+echo "== names"
+fd layout nosuchlayout 2>&1 | grep -qi 'unknown layout' && ok "an unknown name is refused" || bad "unknown layout: '$(fd layout nosuchlayout 2>&1)'"
+fd layout tile >/dev/null
+until_geo "L=='tile'" && ok "a built-in layout takes the place of a file" || bad "back to tile: $(geo | tr '\n' ' ')"
+fd layout next >/dev/null; fd layout prev >/dev/null
+until_geo "L=='tile'" && ok "next and prev walk the same circle" || bad "next/prev: $(geo | tr '\n' ' ')"
+echo "== a file that goes away"
+fd layout center >/dev/null
+until_geo "L=='center'" || bad "center not set"
+mv "$dir/center.layout" /tmp/center.gone
+for _ in $(seq 50); do grep -q 'layout center: no such file' "$FD_LOG" && break; sleep 0.1; done
+grep -q 'layout center: no such file' "$FD_LOG" && ok "the log says the file is gone" || bad "no log line for the missing file"
+until_geo "$size_ok" && ok "the windows still have a place (tile in the meantime)" || bad "windows lost: $(geo | tr '\n' ' ')"
+fd layouts | grep -qw center && bad "center still listed" || ok "and it is no longer listed"
+[ "$fails" = 0 ] && echo "ALL OK" || echo "$fails FAILED"
+exit $((fails>0))

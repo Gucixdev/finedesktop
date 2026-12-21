@@ -381,7 +381,7 @@ impl Desktop {
             cur: m.cur,
             workspaces: m.ws.len(),
             occupied: m.ws.iter().enumerate().take(32).filter(|(_, w)| !w.clients.is_empty()).fold(0, |bits, (i, _)| bits | 1 << i),
-            layout: m.ws[m.cur].layout.name().to_string(),
+            layout: m.ws[m.cur].layout_name(),
             note: self.notes.current().map(|n| (n.app.clone(), n.text.clone())),
             dnd: (self.notes.dnd || self.notes.snoozed()).then(|| self.notes.missed()),
         }

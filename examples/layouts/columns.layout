@@ -1,0 +1,5 @@
+# columns: every window the full height, side by side
+grid.cols = n
+grid.rows = 1
+leaf.x = i
+leaf.y = 0

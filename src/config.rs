@@ -76,6 +76,8 @@ pub enum Action {
     FocusLast,
     Zoom,
     Layout(LayoutSel),
+    /// `layout NAME` for a layout that is a file (`layouts/NAME.layout`), or `reload`
+    LayoutFile(String),
     Mfact(f32),
     Nmaster(i32),
     View(WsSel),
@@ -177,6 +179,8 @@ pub struct Config {
     pub mfact: f32,
     pub nmaster: usize,
     pub layout: Layout,
+    /// a layout from a file, for new workspaces (`layout = NAME` where NAME is no built-in)
+    pub layout_file: Option<String>,
     pub workspaces: usize,
     pub background: [f32; 4],
     pub binds: Vec<Binding>,
@@ -308,6 +312,7 @@ impl Default for Config {
             mfact: 0.55,
             nmaster: 1,
             layout: Layout::Tile,
+            layout_file: None,
             workspaces: 9,
             background: [0.0, 0.0, 0.0, 1.0],
             binds: Vec::new(),
@@ -462,9 +467,10 @@ pub fn parse_action(line: &str) -> Result<Action, String> {
         ),
         "layout" => match rest {
             "next" | "prev" => Action::Layout(LayoutSel::Dir(parse_dir(rest)?)),
-            name => Action::Layout(LayoutSel::Set(
-                Layout::from_name(name).ok_or_else(|| format!("unknown layout {name:?}"))?,
-            )),
+            name => match Layout::from_name(name) {
+                Some(l) => Action::Layout(LayoutSel::Set(l)),
+                None => Action::LayoutFile(layout_file_name(name)?),
+            },
         },
         "mfact" => Action::Mfact(num(rest)?),
         "nmaster" => Action::Nmaster(num(rest)? as i32),
@@ -543,7 +549,13 @@ impl Config {
             "mfact" => self.mfact = f(val)?.clamp(0.1, 0.9),
             "nmaster" => self.nmaster = n(val)?.max(0) as usize,
             "workspaces" => self.workspaces = (n(val)?.clamp(1, 32)) as usize,
-            "layout" => self.layout = Layout::from_name(val).ok_or_else(|| format!("unknown layout {val:?}"))?,
+            "layout" => match Layout::from_name(val) {
+                Some(l) => {
+                    self.layout = l;
+                    self.layout_file = None;
+                }
+                None => self.layout_file = Some(layout_file_name(val)?),
+            },
             "background" => self.background = parse_color(val)?,
             "theme" => self.set_theme(val)?,
             "border" => self.theme.border = n(val)?.max(0),
@@ -776,6 +788,15 @@ pub fn engine_path(c: &Config) -> Option<std::path::PathBuf> {
     std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/lib/finedesktop/libfinedesktop_engine.so"))
 }
 
+/// The name of a layout file (`layouts/NAME.layout`) as typed: lower case letters, digits, `-` and `_`, or `reload`.
+fn layout_file_name(s: &str) -> Result<String, String> {
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_') {
+        Ok(s.to_string())
+    } else {
+        Err(format!("unknown layout {s:?} (a layout file is named with a-z 0-9 - _)"))
+    }
+}
+
 pub fn config_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = std::env::var_os("FD_CONFIG_DIR") {
         return Some(d.into());
@@ -916,7 +937,7 @@ mod tests {
     #[test]
     fn errors_name_the_line() {
         let mut c = Config::default();
-        let e = c.apply("gap = 3\nbogus = 1\nbind = mod, nokey, close\nlayout = wat\n");
+        let e = c.apply("gap = 3\nbogus = 1\nbind = mod, nokey, close\nlayout = Wat!\n");
         assert_eq!(e.len(), 3);
         assert!(e[0].starts_with("line 2"));
         assert_eq!(c.gap, 3);
@@ -929,7 +950,10 @@ mod tests {
         assert_eq!(parse_action("monitor send prev"), Ok(Action::SendMon(Dir::Prev)));
         assert_eq!(parse_action("layout tab"), Ok(Action::Layout(LayoutSel::Set(Layout::Tab))));
         assert!(parse_action("view 0").is_err());
-        assert!(parse_action("layout nope").is_err());
+        // a name that is no built-in one is a layout file, which may be written later
+        assert_eq!(parse_action("layout nope"), Ok(Action::LayoutFile("nope".into())));
+        assert_eq!(parse_action("layout reload"), Ok(Action::LayoutFile("reload".into())));
+        assert!(parse_action("layout Bad!").is_err());
         assert!(parse_action("").is_err());
     }
 }

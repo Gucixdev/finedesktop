@@ -576,9 +576,10 @@ impl Desktop {
                 .chain(Desktop::mode_names())
                 .map(|n| Entry { icon: None, label: n.clone(), act: Act::Mode(n) })
                 .collect(),
-            Id::Layouts => crate::components::engine::layout_engine::Layout::ALL
-                .iter()
-                .map(|l| Entry { icon: None, label: l.name().into(), act: Act::Layout(l.name().into()) })
+            Id::Layouts => self
+                .layout_names()
+                .into_iter()
+                .map(|n| Entry { icon: None, label: n.clone(), act: Act::Layout(n) })
                 .collect(),
         };
         Level { id, items }
@@ -1389,7 +1390,7 @@ impl Desktop {
             Act::Mode(n) => self.set_mode(&n),
             Act::Layout(n) => match crate::components::engine::layout_engine::Layout::from_name(&n) {
                 Some(l) => self.run_action(Action::Layout(LayoutSel::Set(l))),
-                None => format!("error: unknown layout {n:?}"),
+                None => self.run_action(Action::LayoutFile(n)),
             },
             Act::Clip(id) => {
                 crate::keys::spawn(&format!("printf '%s\\t' '{id}' | cliphist decode | wl-copy"));

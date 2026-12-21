@@ -53,6 +53,60 @@ Pure geometry in `src/components/engine/layout_engine.rs` (unit-tested, no smith
 On a Steam Deck (DMI product Jupiter or Galileo, or `FD_PROFILE=steamdeck`) `src/steamdeck.conf` is applied after the defaults: doubled font, tall tab bars, `list` layout, 4 workspaces, phone-like trackpads, brightness keys, battery in the bar. Your own config still wins. Not run on a real Deck yet.
 Layouts parked for later live in `src/unused/screen_mode/`.
 
+### Layouts as files
+
+A layout can be a text file, `~/.config/finedesktop/layouts/NAME.layout` (name: `a-z 0-9 - _`, not the name of a built-in one),
+written as formulas. There is no restart and no build: the folder is looked at once a second, a new file is a layout then
+(`finedesktop ctl layouts`, the Layout menu), and a file that is edited is applied to the windows that use it at once.
+`finedesktop ctl layout NAME` picks it, `next`/`prev` walk the built-in ones and then the files, `layout = NAME` in the config
+starts new workspaces with it, `ctl layout reload` looks at the folder now. An error in a file (the line number is in the log
+and in a notification) keeps the version that ran before; a formula that gives no number for some window shows `tile` for that
+call. The examples in `examples/layouts/` (`center` `dwindle` `columns` `rows` `mastertop` `focus` `spread`) are copied by
+`./install` when the name is free; they are the best way to learn it, each is a few lines.
+
+A file is lines `NAME = EXPRESSION`; `#` starts a comment. The layout says, for window `i`, where it goes:
+
+```
+# columns: every window the full height, side by side
+grid.cols = n
+grid.rows = 1
+leaf.x = i
+leaf.y = 0
+```
+
+Three ways to say it, one per file:
+
+* **Rectangles**: the lines `x y w h` (per window; `visible` default 1, `float` default 0 = leave the window alone, `inset`
+  default `gap` = the margin taken off every side).
+* **Cells**: `grid.cols grid.rows` (once) and `leaf.x leaf.y` (column and row of the window, from 0), `leaf.w leaf.h` (cells it
+  spans, default 1). The cells are cut like the built-in layouts cut them, so edges differ by at most a pixel.
+* **A tree**: lines about `branch.*` describe how one branch splits in two (like bspwm): `branch.dir` (0 side by side, 1 one above
+  the other), `branch.ratio` (the share of the first part, default `mfact`), `branch.first` (how many leaves the first part holds,
+  default 1). The same lines run for every branch with its own `branch.x branch.y branch.w branch.h branch.depth branch.leaves`;
+  a branch of one leaf is a leaf, and `each` lines (below) run for it. At most 512 windows.
+
+Known to every line: `ax ay aw ah` (the free area, also `screen.x screen.y screen.w screen.h`), `n` (windows that take a tile,
+also `leaves`), `f` (the focused one, 0 based, also `focus`), `nmaster mfact gap bar_h` (`ctl mfact`, `ctl nmaster`),
+`monitor` `workspace` (their numbers), `pi`. Per window also `i` (also `leaf`). More lines:
+
+* `NAME = e` is computed once, before the windows (it cannot use `i`); `each NAME = e` for every window, in order.
+* `state NAME = e` is a variable that lives through the windows (its first value is computed once) and `next NAME = e` sets it
+  after each window; all `next` lines see the values from before. That is how a spiral says "what is left" (see the test
+  `a_spiral_through_state` in `src/components/layoutfile.rs`, which says the built-in spiral in 14 lines).
+* `branch NAME = e` is an intermediate value for branches only.
+* `bar.x bar.y bar.w bar.h` (all four, once) draw a tab bar there; `bar.kind = 1` makes it rows.
+* Operators `+ - * / %` (`%` and `mod` never go negative), `< <= > >= == !=`, `&& || !` (true is 1, false 0), parentheses;
+  functions `min max abs floor ceil round sqrt pow clamp(x, lo, hi) if(c, a, b) cut(total, count, k) mod sin cos`. `if` computes
+  both sides, so `if(n == 0, 0, 1 / n)` is fine but a side that is never chosen may not be a number. `cut(total, count, k)` is the
+  edge `k` of `count` equal parts, to the nearest pixel.
+* A name must be defined on an earlier line; the desktop's names cannot be set; 16 KiB, 300 lines, expressions nested 48 deep.
+
+Tested: `cargo test` (the grid and the spiral written as files give the built-in rectangles for 0..17 windows and two gaps; every
+example covers the area with no gap and no overlap for 1..12 windows; errors name the line; a failing formula is an error, not a
+crash) and `tests/vm-layout` (18 checks: a file written while the desktop runs, an edit, a broken edit, a tree, cells, a file
+that goes away, the pid of the desktop unchanged). Not modelled in Lean: the evaluator is host code, the engine and its proofs are
+untouched.
+
 ## Keys (Mod = Super, or Alt with `FD_MOD=alt`)
 
 | key | action |
@@ -85,6 +139,7 @@ A real DRM session with two screens, away from your own desktop: `./devqemu` run
 finedesktop ctl theme list|NAME       # look: dwl zen matrix catpuccino dracula steam official-dark official-light
 finedesktop ctl mode list|NAME|off    # behaviour: gamemode ecomode afkmode (nightmode/daymode also change the theme, optional)
 finedesktop ctl bar toggle|top|bottom|off|restart
+finedesktop ctl layout NAME|next|prev|reload   # a built-in layout or layouts/NAME.layout; `ctl layouts` lists them
 finedesktop ctl emit NAME TEXT        # a user event for hooks and subscribers
 finedesktop ctl subscribe             # one line per event: start open close focus title tag layout output theme mode reload user minute
 ```
@@ -357,6 +412,9 @@ to do, not from reading their source for this list. "Checked" means looked for i
     sticky and slow keys, a screen reader (AT-SPI), the cursor size is not in the Settings menu.
 32. **eBPF**: no job here. A frame's time goes to the GPU driver and the wait for vblank; revisit only if a measurement shows
     time lost where a kernel trace can see it.
+33. **Layouts as files** (done 2026-12-20, `tests/vm-layout`: 18 ok): `layouts/NAME.layout`, formulas, hot reload, rectangles / cells / a tree of
+    branches, 7 examples (see "Layouts as files"). Not done: a layout that picks per monitor from a file's own header, `ctl layout NAME`
+    per window group, animation between two layouts, a Lean model of the evaluator.
 
 ## Language
 

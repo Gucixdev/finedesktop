@@ -1,5 +1,6 @@
 pub mod compositor;
 pub mod gamma;
+pub mod layoutfile;
 pub mod kbd;
 pub mod clip;
 pub mod cursor;

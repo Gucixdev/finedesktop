@@ -62,6 +62,8 @@ impl Desktop {
         self.idle_notifier_state.set_is_inhibited(!self.idle_inhibitors.is_empty());
         // the night light follows the clock; a changed config or a plugged screen is picked up here too
         crate::components::compositor_drm::gamma_sync(self);
+        // layout files: a new or edited one is used within a second
+        self.layouts_tick();
         if self.login.is_some() {
             return; // already locked
         }

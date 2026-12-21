@@ -1,0 +1,4 @@
+# dwindle: every window halves the room that is left, along the longer side (a tree of branches, like bspwm)
+# the first split follows `ctl mfact`
+branch.dir = if(branch.w >= branch.h, 0, 1)      # 0 side by side, 1 one above the other
+branch.ratio = if(branch.depth == 0, mfact, 0.5)

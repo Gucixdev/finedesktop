@@ -13,6 +13,7 @@
 #   ./install qlogin try    on tty4 only (Ctrl+Alt+F4); SDDM stays as it is
 #   ./install qlogin use    from the next boot: SDDM off, the console login on tty1
 #   ./install qlogin undo   from the next boot: SDDM back; tty4 goes back to getty now
+# The example layouts of examples/layouts/ are copied to the config dir (layouts/NAME.layout) when a file of that name is not there yet.
 # Env: BINDIR (default ~/.local/bin), CARGO_TARGET_DIR (default ./target), DESTDIR and SYSTEMCTL (for tests).
 set -eu
 
@@ -88,9 +89,21 @@ qlogin() {
 	esac
 }
 
+# example layouts: a file of his with the same name is never touched, and one that he removed comes back only here
+layouts() {
+	lay=${FD_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/finedesktop}/layouts
+	for f in "$here"/examples/layouts/*.layout; do
+		[ -f "$f" ] || continue
+		[ -e "$lay/${f##*/}" ] && continue
+		mkdir -p "$lay"
+		cp "$f" "$lay/"
+		echo "installed $lay/${f##*/}"
+	done
+}
+
 case ${1:-} in
 -h | --help)
-	sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
 	;;
 qlogin)
 	qlogin "${2:-}"
@@ -105,6 +118,7 @@ rollback)
 	(cd "$here" && CARGO_TARGET_DIR=$target cargo build --release --offline --locked -p finedesktop)
 	new=$target/release/finedesktop
 	mkdir -p "$bindir"
+	layouts
 	if [ -f "$dest" ]; then
 		if cmp -s "$new" "$dest"; then
 			echo "already installed: $dest"

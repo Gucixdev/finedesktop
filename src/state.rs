@@ -33,7 +33,15 @@ pub struct Workspace {
     pub clients: Vec<Window>,
     pub focus: usize,
     pub layout: Layout,
+    /// a layout from a file (`layouts/NAME.layout`) in place of `layout`
+    pub custom: Option<String>,
     pub params: Params,
+}
+
+impl Workspace {
+    pub fn layout_name(&self) -> String {
+        self.custom.clone().unwrap_or_else(|| self.layout.name().to_string())
+    }
 }
 
 pub struct Mon {
@@ -109,6 +117,10 @@ pub struct Desktop {
     pub mode: Option<(String, Box<Config>, String)>,
     pub widgets: crate::components::widgets::Widgets,
     pub engine: crate::engine_host::EngineHost,
+    /// the layouts that are files, watched
+    pub layouts: crate::components::layoutfile::Layouts,
+    /// the last complaint about a layout file, so a formula that fails at every retile is told once
+    pub layout_err: String,
     pub menu: Option<crate::components::menu::Menu>,
     /// the navigation key held in the menu (repeated by `menu_hold_step`)
     pub menu_hold: Option<crate::components::menu::Hold>,
@@ -347,6 +359,14 @@ impl Desktop {
             mode: None,
             widgets: crate::components::widgets::Widgets::start(),
             engine: Default::default(),
+            layouts: {
+                let mut l = crate::components::layoutfile::Layouts::new(crate::config::config_dir().map(|d| d.join("layouts")));
+                for (n, e) in l.scan().errors {
+                    tracing::warn!("layout {n}: {e}");
+                }
+                l
+            },
+            layout_err: String::new(),
             menu: None,
             menu_hold: None,
             theme_draft: None,
@@ -531,8 +551,65 @@ impl Desktop {
             clients: Vec::new(),
             focus: 0,
             layout: c.layout,
+            custom: c.layout_file.clone(),
             params: Params { nmaster: c.nmaster, mfact: c.mfact, gap: c.gap, bar_h: c.tab_bar_height() },
         }
+    }
+
+    /// Every layout there is: the built-in ones, then the files that load.
+    pub fn layout_names(&self) -> Vec<String> {
+        Layout::ALL.iter().map(|l| l.name().to_string()).chain(self.layouts.names()).collect()
+    }
+
+    /// The layout after (or before) `now` in `layout_names`.
+    pub fn layout_step(&self, now: &str, forward: bool) -> String {
+        let all = self.layout_names();
+        let i = all.iter().position(|n| n == now).unwrap_or(0);
+        all[if forward { (i + 1) % all.len() } else { (i + all.len() - 1) % all.len() }].clone()
+    }
+
+    /// Put layout `name` (built-in or a file) on workspace `cur` of monitor `mi`.
+    pub fn set_layout(&mut self, mi: usize, cur: usize, name: &str) -> Result<(), String> {
+        let ws = &mut self.mons[mi].ws[cur];
+        if let Some(l) = Layout::from_name(name) {
+            ws.layout = l;
+            ws.custom = None;
+        } else if self.layouts.get(name).is_some() {
+            ws.custom = Some(name.to_string());
+        } else {
+            return Err(match self.layouts.error(name) {
+                Some(e) => format!("error: layout {name}: {e}"),
+                None => format!("error: unknown layout {name:?} (ctl layouts; a file goes in the layouts folder of the config)"),
+            });
+        }
+        let out = self.mons[mi].output.name();
+        self.refocus();
+        self.emit(crate::components::hooks::Event::layout(&out, name));
+        Ok(())
+    }
+
+    /// Once a second, and `ctl layout reload`: read the layouts folder again. What changed is returned, errors as text
+    /// (they are also shown as a notification). A layout that is in use and changed is applied at once.
+    pub fn layouts_tick(&mut self) -> Vec<String> {
+        let rep = self.layouts.scan();
+        if rep.changed.is_empty() {
+            return Vec::new();
+        }
+        let mut said: Vec<String> = Vec::new();
+        for (n, e) in &rep.errors {
+            tracing::warn!("layout {n}: {e}");
+            self.notify_cmd(&format!("layout {n}: {e}"));
+            said.push(format!("error: layout {n}: {e}"));
+        }
+        let used = self.mons.iter().flat_map(|m| m.ws.iter()).any(|w| w.custom.as_ref().is_some_and(|c| rep.changed.contains(c)));
+        if used {
+            self.layout_err.clear();
+            self.retile();
+        }
+        if said.is_empty() {
+            said.push(format!("ok: changed {}", rep.changed.join(" ")));
+        }
+        said
     }
 
     /// Register an output: map it right of the existing ones and give it its workspaces.
@@ -718,7 +795,25 @@ impl Desktop {
             // while a dialog has the focus, the layout keeps showing its parent
             let anchor = clients.get(focus).map(|f| if dialog[focus] { crate::components::window::parent_of(f, &clients).unwrap_or_else(|| f.clone()) } else { f.clone() });
             let tfocus = anchor.and_then(|a| tiled.iter().position(|w| *w == a)).unwrap_or(0);
-            let plan = self.engine.arrange(ws.layout, area, tiled.len(), tfocus, &ws.params);
+            let (lay, custom, prm) = (ws.layout, ws.custom.clone(), ws.params);
+            let plan = match custom.as_deref() {
+                // a layout from a file; a formula that fails, or a file that is gone, shows `tile` for this call
+                Some(name) => match self.layouts.get(name).map(|p| p.arrange(area, tiled.len(), tfocus, &prm, mi, cur)) {
+                    Some(Ok(p)) => p,
+                    other => {
+                        let msg = match other {
+                            Some(Err(e)) => format!("layout {name}: {e}"),
+                            _ => format!("layout {name}: no such file (ctl layouts)"),
+                        };
+                        if self.layout_err != msg {
+                            tracing::warn!("{msg}; showing tile");
+                            self.layout_err = msg;
+                        }
+                        self.engine.arrange(Layout::Tile, area, tiled.len(), tfocus, &prm)
+                    }
+                },
+                None => self.engine.arrange(lay, area, tiled.len(), tfocus, &prm),
+            };
             self.mons[mi].bar = plan.bar;
             let mut slots = plan.slots.into_iter();
             for (ci, win) in clients.into_iter().enumerate() {
@@ -988,7 +1083,7 @@ impl Desktop {
         if f >= self.mons[mi].ws[cur].clients.len() {
             return;
         }
-        if self.mons[mi].ws[cur].layout == crate::components::engine::layout_engine::Layout::Float {
+        if self.mons[mi].ws[cur].layout == crate::components::engine::layout_engine::Layout::Float && self.mons[mi].ws[cur].custom.is_none() {
             let w = self.mons[mi].ws[cur].clients[f].clone();
             if let Some(loc) = self.space.element_location(&w) {
                 let (dx, dy) = match d {
@@ -1242,6 +1337,7 @@ impl Desktop {
                     clients: Vec::new(),
                     focus: 0,
                     layout: c.layout,
+                    custom: c.layout_file.clone(),
                     params: Params { nmaster: c.nmaster, mfact: c.mfact, gap: c.gap, bar_h: c.tab_bar_height() },
                 });
             }
@@ -1294,7 +1390,7 @@ impl Desktop {
             Action::Menu(c) => return self.menu_cmd(&c),
             Action::Prefer(a) => return self.prefer(&a),
             Action::Wallpaper(a) => return self.wallpaper_cmd(&a),
-            Action::Layouts => return Layout::ALL.iter().map(|l| l.name()).collect::<Vec<_>>().join(" "),
+            Action::Layouts => return self.layout_names().join(" "),
             Action::ReloadEngine => {
                 return match self.reload_engine() {
                     Ok(m) => m,
@@ -1374,16 +1470,26 @@ impl Desktop {
                 }
             }
             Action::Layout(sel) => {
-                let ws = &mut self.mons[mi].ws[cur];
-                ws.layout = match sel {
-                    LayoutSel::Set(l) => l,
-                    LayoutSel::Dir(Dir::Next) => ws.layout.next(),
-                    LayoutSel::Dir(Dir::Prev) => ws.layout.prev(),
+                let now = self.mons[mi].ws[cur].layout_name();
+                let name = match sel {
+                    LayoutSel::Set(l) => l.name().to_string(),
+                    LayoutSel::Dir(d) => self.layout_step(&now, d == Dir::Next),
                 };
-                let name = ws.layout.name();
-                let out = self.mons[mi].output.name();
-                self.refocus();
-                self.emit(crate::components::hooks::Event::layout(&out, name));
+                if let Err(e) = self.set_layout(mi, cur, &name) {
+                    return e;
+                }
+            }
+            Action::LayoutFile(name) => {
+                if name == "reload" {
+                    let rep = self.layouts_tick();
+                    return match rep.len() {
+                        0 => format!("ok: {} layout files, nothing changed", self.layouts.names().len()),
+                        _ => rep.join("; "),
+                    };
+                }
+                if let Err(e) = self.set_layout(mi, cur, &name) {
+                    return e;
+                }
             }
             Action::Mfact(d) => {
                 let p = &mut self.mons[mi].ws[cur].params;
@@ -1476,7 +1582,7 @@ impl Desktop {
             mons.push(format!(
                 "{{\"index\":{mi},\"name\":{},\"focused\":{},\"geometry\":[{},{},{},{}],\"workspace\":{},\"workspaces\":{},\"layout\":{},\"mfact\":{:.2},\"nmaster\":{},\"windows\":[{}]}}",
                 json_str(&m.output.name()), mi == self.focus_mon, g.loc.x, g.loc.y, g.size.w, g.size.h,
-                m.cur + 1, m.ws.len(), json_str(ws.layout.name()), ws.params.mfact, ws.params.nmaster, wins.join(","),
+                m.cur + 1, m.ws.len(), json_str(&ws.layout_name()), ws.params.mfact, ws.params.nmaster, wins.join(","),
             ));
         }
         let page = self.welcome.page().map(|p| p.title.clone()).unwrap_or_default();
@@ -1499,7 +1605,7 @@ impl Desktop {
                 "monitor {mi}{} {} {}x{}@{},{} ws {}/{} layout {} mfact {:.2} nmaster {}\n",
                 if mi == self.focus_mon { "*" } else { "" },
                 m.output.name(), g.size.w, g.size.h, g.loc.x, g.loc.y,
-                m.cur + 1, m.ws.len(), ws.layout.name(), ws.params.mfact, ws.params.nmaster,
+                m.cur + 1, m.ws.len(), ws.layout_name(), ws.params.mfact, ws.params.nmaster,
             );
             for (wi, w) in m.ws.iter().enumerate() {
                 for (ci, c) in w.clients.iter().enumerate() {

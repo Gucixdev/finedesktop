@@ -1,0 +1,10 @@
+# spread: a grid whose last row is stretched over the whole width, so no cell is left empty
+cols = ceil(sqrt(n))
+rows = ceil(n / cols)
+each r = floor(i / cols)
+each inrow = if(r == rows - 1, n - cols * (rows - 1), cols)
+each c = i - r * cols
+x = ax + cut(aw, inrow, c)
+y = ay + cut(ah, rows, r)
+w = cut(aw, inrow, c + 1) - cut(aw, inrow, c)
+h = cut(ah, rows, r + 1) - cut(ah, rows, r)
