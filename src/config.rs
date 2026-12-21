@@ -535,7 +535,7 @@ impl Config {
                 self.rebind();
             }
             "lock" => self.lock = val.into(),
-            "rule" => self.rules.push(crate::components::window::Rule::parse(val).ok_or_else(|| format!("rule: APP [ws=N] [mon=M] [name=TEXT] [tag=a,b] [title=T] [float=on] [size=WxH] [area=X,Y,W,H], got {val:?}"))?),
+            "rule" => self.rules.push(crate::components::window::Rule::parse(val).ok_or_else(|| format!("rule: APP [ws=N] [mon=M] [name=TEXT] [tag=a,b] [title=T] [float=on] [size=WxH] [area=X,Y,W,H (or N%)], got {val:?}"))?),
             "disk" => self.disk = expand_home(val),
             "low_battery" => self.low_battery = n(val)?.clamp(0, 100),
             "idle_lock" => self.idle_lock = n(val)?.clamp(0, 1440),

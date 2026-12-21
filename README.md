@@ -61,7 +61,7 @@ written as formulas. There is no restart and no build: the folder is looked at o
 `finedesktop ctl layout NAME` picks it, `next`/`prev` walk the built-in ones and then the files, `layout = NAME` in the config
 starts new workspaces with it, `ctl layout reload` looks at the folder now. An error in a file (the line number is in the log
 and in a notification) keeps the version that ran before; a formula that gives no number for some window shows `tile` for that
-call. The examples in `examples/layouts/` (`center` `dwindle` `columns` `rows` `mastertop` `focus` `spread`) are copied by
+call. The examples in `examples/layouts/` (`center` `dwindle` `columns` `rows` `mastertop` `focus` `spread` `masterstack` `mastertabs` `tabs` `gridtree`) are copied by
 `./install` when the name is free; they are the best way to learn it, each is a few lines.
 
 A file is lines `NAME = EXPRESSION`; `#` starts a comment. The layout says, for window `i`, where it goes:
@@ -84,6 +84,11 @@ Three ways to say it, one per file:
   the other), `branch.ratio` (the share of the first part, default `mfact`), `branch.first` (how many leaves the first part holds,
   default 1). The same lines run for every branch with its own `branch.x branch.y branch.w branch.h branch.depth branch.leaves`;
   a branch of one leaf is a leaf, and `each` lines (below) run for it. At most 512 windows.
+  **Primitives**: `branch.kind` (default 0 = split in two) lays all the leaves of a branch out at once: 1 rows, 2 columns,
+  3 grid (the built-in grid), 4 tabs (every window in the whole place, only the focused one shown), 5 float (the windows
+  are left alone). They compose with the split: master and stack is "split the root, rows for the rest"
+  (`branch.kind = if(branch.depth == 0, 0, 1)`, `examples/layouts/masterstack.layout`), master and tabs is the same with 4, a
+  grid next to a master with 3. Classic tiling, floating, tabbed, master/stack and grid are each one or two lines.
 
 Known to every line: `ax ay aw ah` (the free area, also `screen.x screen.y screen.w screen.h`), `n` (windows that take a tile,
 also `leaves`), `f` (the focused one, 0 based, also `focus`), `nmaster mfact gap bar_h` (`ctl mfact`, `ctl nmaster`),
@@ -101,9 +106,9 @@ also `leaves`), `f` (the focused one, 0 based, also `focus`), `nmaster mfact gap
   edge `k` of `count` equal parts, to the nearest pixel.
 * A name must be defined on an earlier line; the desktop's names cannot be set; 16 KiB, 300 lines, expressions nested 48 deep.
 
-Tested: `cargo test` (the grid and the spiral written as files give the built-in rectangles for 0..17 windows and two gaps; every
+Tested: `cargo test` (the primitives, the grid and the spiral written as files give the built-in rectangles for 0..17 windows and two gaps; every
 example covers the area with no gap and no overlap for 1..12 windows; errors name the line; a failing formula is an error, not a
-crash) and `tests/vm-layout` (18 checks: a file written while the desktop runs, an edit, a broken edit, a tree, cells, a file
+crash) and `tests/vm-layout` (19 checks: a file written while the desktop runs, an edit, a broken edit, a tree, cells, a file
 that goes away, the pid of the desktop unchanged). Not modelled in Lean: the evaluator is host code, the engine and its proofs are
 untouched.
 
@@ -389,10 +394,11 @@ to do, not from reading their source for this list. "Checked" means looked for i
     the code that draws; revisit when a machine without a usable GL turns up.
 
 **P3 - polish and safety**
-27. **Variant B of the open API** (done 2026-12-20, `tests/vm-area` on two screens: 10 ok): `area=X,Y,W,H` in a rule and in `ctl open`:
+27. **Variant B of the open API** (done 2026-12-20, `tests/vm-area` on two screens: 15 ok): `area=X,Y,W,H` in a rule and in `ctl open`:
     the window floats at X,Y counted from the top left of its own monitor, and is told the size W x H (50 to 16384). It is put
     there when it first draws; after that it can be moved. A bad value of any key of `ctl open` is now an error (before, `size=bad`
-    started the command with that word). Not done: percentages (`area=10%,10%,50%,50%`), a place that follows the screen when it
+    started the command with that word). Percentages work too (`area=10%,10%,50%,50%`: x and w of the monitor's width, y and h of
+    its height, taken from the monitor the window lands on, `tests/vm-area`). Not done: a place that follows the screen when it
     is resized or unplugged.
 28. **Calloop warning** `Received an event for non-existent source` (done 2026-12-20; it was 199 lines in one `vm-clients` run, 0 now,
     `tests/vm-idle` fails on any): the cause was `arm()` replacing a draw timer that was already due, once a second for each
@@ -412,7 +418,7 @@ to do, not from reading their source for this list. "Checked" means looked for i
     sticky and slow keys, a screen reader (AT-SPI), the cursor size is not in the Settings menu.
 32. **eBPF**: no job here. A frame's time goes to the GPU driver and the wait for vblank; revisit only if a measurement shows
     time lost where a kernel trace can see it.
-33. **Layouts as files** (done 2026-12-20, `tests/vm-layout`: 18 ok): `layouts/NAME.layout`, formulas, hot reload, rectangles / cells / a tree of
+33. **Layouts as files** (done 2026-12-20, `tests/vm-layout`: 19 ok): `layouts/NAME.layout`, formulas, hot reload, rectangles / cells / a tree of
     branches, 7 examples (see "Layouts as files"). Not done: a layout that picks per monitor from a file's own header, `ctl layout NAME`
     per window group, animation between two layouts, a Lean model of the evaluator.
 

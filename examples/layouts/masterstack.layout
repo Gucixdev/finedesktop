@@ -1,0 +1,6 @@
+# masterstack: the first window on the left, all the others one above the other on the right (`ctl mfact` sets the width)
+# primitives that compose: a tree of splits whose leaves can be laid out by a primitive (branch.kind: 1 rows, 2 columns, 3 grid, 4 tabs, 5 float)
+branch.dir = 0
+branch.ratio = mfact
+branch.first = 1
+branch.kind = if(branch.depth == 0, 0, 1)

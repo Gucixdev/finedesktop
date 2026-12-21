@@ -410,7 +410,10 @@ const OUT: [&str; 7] = ["x", "y", "w", "h", "visible", "float", "inset"];
 const BAR: [&str; 5] = ["bar.x", "bar.y", "bar.w", "bar.h", "bar.kind"];
 /// What a branch decides: `dir` 0 puts its two children side by side, 1 one above the other; `ratio` is the share of the
 /// first child (default `mfact`); `first` how many leaves the first child holds (default 1).
-const BOUT: [&str; 3] = ["branch.dir", "branch.ratio", "branch.first"];
+const BOUT: [&str; 4] = ["branch.dir", "branch.ratio", "branch.first", "branch.kind"];
+/// `branch.kind`: 0 splits in two (`dir ratio first`); the others lay all the leaves of the branch out at once, a primitive each:
+/// 1 rows (one above the other), 2 columns, 3 grid, 4 tabs (all in one place, only the focused one visible), 5 float (left alone).
+const KIND_SPLIT: i64 = 0;
 /// A leaf described by the cell it takes in a grid: `leaf.x leaf.y` (column, row, from 0), `leaf.w leaf.h` (how many cells,
 /// default 1) in a grid of `grid.cols` x `grid.rows` (computed once). Instead of `x y w h`.
 const CELL: [&str; 4] = ["leaf.x", "leaf.y", "leaf.w", "leaf.h"];
@@ -428,7 +431,7 @@ pub struct Program {
     branches: Vec<(usize, Expr)>,
     out: [usize; 7],
     bar: [usize; 5],
-    bout: [usize; 3],
+    bout: [usize; 4],
     cell: [usize; 4],
     grid: [usize; 2],
     cells: bool,
@@ -459,7 +462,7 @@ impl Program {
         }
         let out: [usize; 7] = std::array::from_fn(|k| START.len() + k);
         let bar: [usize; 5] = std::array::from_fn(|k| START.len() + OUT.len() + k);
-        let bout: [usize; 3] = std::array::from_fn(|k| START.len() + OUT.len() + BAR.len() + k);
+        let bout: [usize; 4] = std::array::from_fn(|k| START.len() + OUT.len() + BAR.len() + k);
         let cell: [usize; 4] = std::array::from_fn(|k| START.len() + OUT.len() + BAR.len() + BOUT.len() + k);
         let grid: [usize; 2] = std::array::from_fn(|k| START.len() + OUT.len() + BAR.len() + BOUT.len() + CELL.len() + k);
         let (mut once, mut each, mut next, mut branches) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -676,6 +679,52 @@ impl Program {
         }))
     }
 
+    /// All the leaves `lo..hi` of a branch in `r` at once, by one primitive (see `BOUT`); each leaf then runs the `each` lines.
+    fn primitive(&self, v: &mut Vec<f64>, kind: i64, lo: usize, hi: usize, r: [i32; 4], slots: &mut [Option<Slot>]) -> Result<(), String> {
+        let k = (hi - lo) as i64;
+        let focused = (v[5] as usize).clamp(lo, hi - 1);
+        if kind == 5 {
+            return Ok(()); // float: the windows are left where they are
+        }
+        if !(1..=4).contains(&kind) {
+            return Err(format!("branch.kind {kind} is not 0 split, 1 rows, 2 columns, 3 grid, 4 tabs or 5 float"));
+        }
+        let (cols, rows) = match kind {
+            1 => (1, k),
+            2 => (k, 1),
+            3 => {
+                let c = (k as f64).sqrt().ceil() as i64;
+                (c, (k + c - 1) / c)
+            }
+            _ => (1, 1),
+        };
+        for j in 0..k {
+            let i = lo + j as usize;
+            // the cell of leaf j: a grid fills row by row and the last row is stretched over the whole width
+            // (tabs: every leaf has the whole place)
+            let (c, rw) = if kind == 4 { (0, 0) } else { (j % cols, j / cols) };
+            let inrow = if kind == 4 { 1 } else if rw == rows - 1 { k - cols * (rows - 1) } else { cols };
+            let (x0, x1) = (cut_i(r[2], inrow, c), cut_i(r[2], inrow, c + 1));
+            let (y0, y1) = (cut_i(r[3], rows, rw), cut_i(r[3], rows, rw + 1));
+            let cell = [r[0] + x0, r[1] + y0, x1 - x0, y1 - y0];
+            for (n, x) in cell.iter().enumerate() {
+                v[BRANCH + 2 + n] = *x as f64;
+            }
+            v[BRANCH + 1] = 1.0;
+            v[BRANCH + 6] = i as f64;
+            v[I] = i as f64;
+            v[LEAF] = i as f64;
+            v[self.out[4]] = (kind != 4 || i == focused) as i32 as f64;
+            v[self.out[5]] = 0.0;
+            v[self.out[6]] = v[8];
+            for (n, e) in &self.each {
+                v[*n] = e.eval(v);
+            }
+            slots[i] = self.slot(v, i, cell)?;
+        }
+        Ok(())
+    }
+
     /// One branch of the tree over the leaves `lo..hi`, laid in `r` (x y w h). A branch with one leaf is that leaf.
     fn branch(&self, v: &mut Vec<f64>, lo: usize, hi: usize, r: [i32; 4], depth: usize, slots: &mut [Option<Slot>]) -> Result<(), String> {
         let leaves = hi - lo;
@@ -701,8 +750,13 @@ impl Program {
         v[self.bout[0]] = 0.0;
         v[self.bout[1]] = v[7];
         v[self.bout[2]] = 1.0;
+        v[self.bout[3]] = KIND_SPLIT as f64;
         for (k, e) in &self.branches {
             v[*k] = e.eval(v);
+        }
+        let kind = finite(v[self.bout[3]], "branch.kind")?.round() as i64;
+        if kind != KIND_SPLIT {
+            return self.primitive(v, kind, lo, hi, r, slots);
         }
         let dir = finite(v[self.bout[0]], "branch.dir")?;
         let ratio = finite(v[self.bout[1]], "branch.ratio")?.clamp(0.05, 0.95);
@@ -942,6 +996,36 @@ leaf.y = floor(i / cols)
     }
 
     #[test]
+    fn primitives_compose_in_a_tree() {
+        let p = Params { nmaster: 1, mfact: 0.5, gap: 0, bar_h: 22 };
+        let rects = |src: &str, n: usize, f: usize| -> Vec<Option<Slot>> { Program::parse(src).unwrap().arrange(A, n, f, &p, 0, 0).unwrap().slots };
+        // master and stack: the first leaf on the left, all the others one above the other on the right
+        let ms = "branch.dir = 0\nbranch.first = 1\nbranch.kind = if(branch.depth == 0, 0, 1)\n";
+        let r: Vec<Rect> = rects(ms, 4, 0).iter().map(|s| s.unwrap().rect).collect();
+        assert_eq!(r[0], Rect { x: 10, y: 20, w: 500, h: 600 });
+        assert_eq!(r[1], Rect { x: 510, y: 20, w: 500, h: 200 });
+        assert_eq!(r[3], Rect { x: 510, y: 420, w: 500, h: 200 });
+        // the whole area as tabs: one place, only the focused window is shown
+        let tabs = rects("branch.kind = 4\n", 3, 1);
+        assert!(tabs.iter().all(|s| s.unwrap().rect == Rect { x: 10, y: 20, w: 1000, h: 600 }));
+        assert_eq!(tabs.iter().map(|s| s.unwrap().visible).collect::<Vec<_>>(), vec![false, true, false]);
+        // the grid primitive is the built-in grid
+        for n in 2..=12 {
+            let want = layout_engine::arrange(Layout::Grid, A, n, 0, &p).slots;
+            assert_eq!(rects("branch.kind = 3\n", n, 0), want, "n={n}");
+        }
+        // rows and columns, and float leaves the windows alone
+        assert_eq!(rects("branch.kind = 2\n", 4, 0).iter().map(|s| s.unwrap().rect.x).collect::<Vec<_>>(), vec![10, 260, 510, 760]);
+        assert_eq!(rects("branch.kind = 1\n", 2, 0).iter().map(|s| s.unwrap().rect.y).collect::<Vec<_>>(), vec![20, 320]);
+        assert!(rects("branch.kind = 5\n", 3, 0).iter().all(|s| s.is_none()));
+        // a master on the left, tabs on the right, and the tabs follow the focus
+        let mt = "branch.first = 1\nbranch.kind = if(branch.depth == 0, 0, 4)\n";
+        let slots = rects(mt, 4, 2);
+        assert_eq!(slots.iter().map(|s| s.unwrap().visible).collect::<Vec<_>>(), vec![true, false, true, false]);
+        assert!(Program::parse("branch.kind = 9\n").unwrap().arrange(A, 3, 0, &p, 0, 0).unwrap_err().contains("not 0 split"));
+    }
+
+    #[test]
     fn classic_names() {
         let src = "x = screen.x\ny = screen.y\nw = screen.w / leaves + monitor + workspace * 0\nh = screen.h\nvisible = leaf == focus\n";
         let prog = Program::parse(src).unwrap();
@@ -1005,12 +1089,18 @@ leaf.y = floor(i / cols)
             let src = std::fs::read_to_string(ent.path()).unwrap();
             let prog = Program::parse(&src).unwrap_or_else(|e| panic!("{name}: {e}"));
             seen += 1;
+            // a layout that stacks windows in one place (tabs) says so in its first line; it cannot add up to the area
+            let stacked = src.starts_with("# stacked");
             for n in 1..=12 {
                 for f in [0, n - 1] {
                     let p = Params { nmaster: 1, mfact: 0.55, gap: 0, bar_h: 22 };
                     let plan = prog.arrange(A, n, f, &p, 0, 0).unwrap_or_else(|e| panic!("{name} n={n}: {e}"));
                     let r: Vec<Rect> = plan.slots.iter().map(|s| s.unwrap().rect).collect();
                     let sum: i64 = r.iter().map(|r| r.w as i64 * r.h as i64).sum();
+                    if stacked {
+                        assert!(r.iter().all(|r| r.x >= A.x && r.y >= A.y && r.x + r.w <= A.x + A.w && r.y + r.h <= A.y + A.h), "{name} n={n}: a window leaves the area");
+                        continue;
+                    }
                     assert_eq!(sum, 1000 * 600, "{name} n={n} f={f}: the cells do not add up to the area");
                     for (a, ra) in r.iter().enumerate() {
                         assert!(ra.x >= A.x && ra.y >= A.y && ra.x + ra.w <= A.x + A.w && ra.y + ra.h <= A.y + A.h, "{name} n={n}: {ra:?} leaves the area");
@@ -1022,7 +1112,7 @@ leaf.y = floor(i / cols)
                 }
             }
         }
-        assert!(seen >= 7);
+        assert!(seen >= 10);
     }
 
     #[test]

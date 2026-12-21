@@ -1,0 +1,2 @@
+# stacked: every window in the whole area, only the focused one is shown
+branch.kind = 4

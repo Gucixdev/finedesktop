@@ -1,0 +1,5 @@
+# gridtree: the master left; the rest in a grid on the right
+branch.dir = 0
+branch.ratio = mfact
+branch.first = 1
+branch.kind = if(branch.depth == 0, 0, 3)

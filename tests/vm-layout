@@ -86,6 +86,10 @@ EOT
 for _ in $(seq 50); do fd layouts | grep -qw tree && break; sleep 0.1; done
 fd layout tree >/dev/null
 until_geo "L=='tree' and a[0]<b[0] and b[0]==c[0] and b[1]<c[1]" && ok "tree: the first window left, the others split again ($(geo | tr '\n' ' '))" || bad "tree: $(geo | tr '\n' ' ')"
+cp "$ex/masterstack.layout" "$dir/masterstack.layout"
+for _ in $(seq 50); do fd layouts | grep -qw masterstack && break; sleep 0.1; done
+fd layout masterstack >/dev/null
+until_geo "L=='masterstack' and a[0]<b[0] and b[0]==c[0] and b[1]<c[1]" && ok "masterstack: the primitives (split + rows) give a master and a stack ($(geo | tr '\n' ' '))" || bad "masterstack: $(geo | tr '\n' ' ')"
 cp "$ex/center.layout" "$dir/center.layout"
 for _ in $(seq 50); do fd layouts | grep -qw center && break; sleep 0.1; done
 fd layout center >/dev/null

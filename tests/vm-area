@@ -35,14 +35,28 @@ echo "== a rule with area only: the monitor it opens on"
 set -- $(wait_win probe.here); mx=$2 my=$3 wx=$4 wy=$5
 [ "$wx" = $((mx + 40)) ] && [ "$wy" = $((my + 30)) ] && ok "at 40,30 from the corner of monitor $(($1 + 1)): $wx,$wy" || bad "place $wx,$wy on monitor $1 (origin $mx,$my)"
 
-echo "== ctl open ... area=..."
+echo "== ctl open ... area=... (ctl open starts the program itself)"
 fd open mon=1 area=200,100,380,240 app=probe.open "$probe" window 30 probe.open | head -1 > $out/open.reply
-"$probe" window 30 probe.open > $out/open 2>&1 &
 set -- $(wait_win probe.open); mi=$1 mx=$2 my=$3 wx=$4 wy=$5
 [ "$mi" = 0 ] && [ "$wx" = $((mx + 200)) ] && [ "$wy" = $((my + 100)) ] && ok "ctl open mon=1 area=200,100,380,240 put it at $wx,$wy on monitor 1" || bad "ctl open: monitor $mi at $wx,$wy"
 
+echo "== percentages: area=10%,25%,50%,40% on monitor 2"
+"$probe" window 30 probe.pct > $out/pct 2>&1 &
+set -- $(wait_win probe.pct); mi=$1 mx=$2 my=$3 wx=$4 wy=$5
+set -- $(fd state json | python3 -c 'import json,sys; g=json.load(sys.stdin)["monitors"][1]["geometry"]; print(g[2], g[3])'); mw=$1 mh=$2
+ex=$(python3 -c 'import sys; w=int(sys.argv[1]); print(round(w*0.10))' "$mw"); ey=$(python3 -c 'import sys; h=int(sys.argv[1]); print(round(h*0.25))' "$mh")
+[ "$mi" = 1 ] && [ "$wx" = $((mx + ex)) ] && [ "$wy" = $((my + ey)) ] && ok "10%,25% of a $mw x $mh monitor is $ex,$ey from its corner: $wx,$wy" || bad "percent place: monitor $mi at $wx,$wy, wanted $((mx + ex)),$((my + ey))"
+sleep 1
+ew=$(python3 -c 'import sys; print(round(int(sys.argv[1])*0.50))' "$mw"); eh=$(python3 -c 'import sys; print(round(int(sys.argv[1])*0.40))' "$mh")
+[ "$(last_conf pct)" = "${ew}x${eh}" ] && ok "told 50% x 40%: ${ew}x${eh}" || bad "percent size: '$(last_conf pct)', wanted ${ew}x${eh}"
+fd open mon=1 area=5%,5%,30%,30% app=probe.pctopen "$probe" window 30 probe.pctopen | head -1 > $out/pctopen.reply
+set -- $(wait_win probe.pctopen); mx=$2 my=$3 wx=$4 wy=$5
+set -- $(fd state json | python3 -c 'import json,sys; g=json.load(sys.stdin)["monitors"][0]["geometry"]; print(g[2], g[3])'); m0w=$1 m0h=$2
+ex=$(python3 -c 'import sys; print(round(int(sys.argv[1])*0.05))' "$m0w"); ey=$(python3 -c 'import sys; print(round(int(sys.argv[1])*0.05))' "$m0h")
+[ "$wx" = $((mx + ex)) ] && [ "$wy" = $((my + ey)) ] && ok "ctl open area=5%,5%,30%,30% put it at $ex,$ey of monitor 1 ($wx,$wy)" || bad "ctl open percent: $wx,$wy, wanted $((mx + ex)),$((my + ey))"
+
 echo "== bad areas are refused"
-for bad_area in 1,2,3 -5,0,300,300 0,0,10,300 0,0,300,x; do
+for bad_area in 1,2,3 -5,0,300,300 0,0,10,300 0,0,300,x 101%,0,50%,50% 0,0,0%,50%; do
     r=$(fd open area=$bad_area true 2>&1 | head -1)
     case "$r" in error*) ok "area=$bad_area is an error";; *) bad "area=$bad_area: '$r'";; esac
 done

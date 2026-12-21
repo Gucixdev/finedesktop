@@ -1,3 +1,4 @@
 # window rules with a place: the window opens at X,Y counted from the top left of its monitor
 rule = probe.area mon=2 area=120,70,500,350
 rule = probe.here area=40,30,420,260
+rule = probe.pct mon=2 area=10%,25%,50%,40%

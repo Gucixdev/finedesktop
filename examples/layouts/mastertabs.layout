@@ -1,0 +1,5 @@
+# stacked: the first window on the left, the others as tabs on the right (only the focused one is shown)
+branch.dir = 0
+branch.ratio = mfact
+branch.first = 1
+branch.kind = if(branch.depth == 0, 0, 4)

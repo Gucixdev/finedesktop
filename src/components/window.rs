@@ -7,7 +7,9 @@
 //!   title=T   only a window whose title contains T (case-insensitive; `_` stands for a space), taken when the window first has one
 //!   float=on  the window floats (no tile), centred over its parent or the screen when it first draws
 //!   size=WxH  a floating window of that size (implies float=on)
-//!   area=X,Y,W,H  a floating window at X,Y (from the top left of its monitor) of size WxH, put there when it first draws
+//!   area=X,Y,W,H  a floating window at X,Y (from the top left of its monitor) of size WxH, put there when it first draws;
+//!                 each of the four may be a percentage of the monitor (`area=10%,10%,50%,50%`: width and height of the monitor's
+//!                 width and height), which follows the monitor it lands on
 //! Example: `rule = firefox ws=2 name=web`, `rule = xdg-desktop-portal-gtk float=on size=900x600`.
 
 use crate::Desktop;
@@ -144,7 +146,41 @@ pub struct Rule {
     pub float: bool,
     pub size: Option<(i32, i32)>,
     /// x, y (from the top left of the monitor), width, height
-    pub area: Option<(i32, i32, i32, i32)>,
+    pub area: Option<[Len; 4]>,
+}
+
+/// A length in a rule: pixels, or a percentage of the monitor (x and w of its width, y and h of its height).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Len {
+    Px(i32),
+    Pct(f32),
+}
+
+impl Len {
+    fn parse(s: &str, size: bool) -> Option<Len> {
+        if let Some(p) = s.strip_suffix('%') {
+            let p: f32 = p.parse().ok()?;
+            return (p.is_finite() && p >= if size { 1.0 } else { 0.0 } && p <= 100.0).then_some(Len::Pct(p));
+        }
+        let n: i32 = s.parse().ok()?;
+        (if size { 50..=16384 } else { 0..=16384 }).contains(&n).then_some(Len::Px(n))
+    }
+
+    /// Pixels, for a monitor side of `side` pixels.
+    pub fn px(self, side: i32) -> i32 {
+        match self {
+            Len::Px(n) => n,
+            Len::Pct(p) => (side as f32 * p / 100.0).round() as i32,
+        }
+    }
+}
+
+impl Rule {
+    /// The place and size in pixels on a monitor of `w` x `h`: x, y, width, height (a size is never under 50).
+    pub fn area_px(&self, w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
+        let [x, y, a, b] = self.area?;
+        Some((x.px(w), y.px(h), a.px(w).clamp(50, 16384), b.px(h).clamp(50, 16384)))
+    }
 }
 
 /// An app id against a lowercase pattern; a trailing `*` means a prefix.
@@ -197,12 +233,9 @@ impl Rule {
                 self.size = Some((a, b));
             }
             "area" => {
-                let n: Vec<i32> = v.split(',').map(|x| x.parse::<i32>().ok()).collect::<Option<_>>()?;
+                let n: Vec<&str> = v.split(',').collect();
                 let [x, y, a, b] = n[..] else { return None };
-                if !(0..=16384).contains(&x) || !(0..=16384).contains(&y) || !(50..=16384).contains(&a) || !(50..=16384).contains(&b) {
-                    return None;
-                }
-                self.area = Some((x, y, a, b));
+                self.area = Some([Len::parse(x, false)?, Len::parse(y, false)?, Len::parse(a, true)?, Len::parse(b, true)?]);
             }
             "tag" => self.tags.extend(v.split(',').filter(|t| crate::flows::tags::valid(t)).map(String::from)),
             _ => return None,
@@ -252,7 +285,7 @@ pub fn parse_open(spec: &str) -> Result<(Rule, Option<String>, String), String> 
         rest = tail;
     }
     if rest.is_empty() {
-        return Err("open [mon=N|OUTPUT] [ws=N] [name=T] [tag=a,b] [float=on] [size=WxH] [area=X,Y,W,H] [app=ID] COMMAND".into());
+        return Err("open [mon=N|OUTPUT] [ws=N] [name=T] [tag=a,b] [float=on] [size=WxH] [area=X,Y,W,H (each may be N%)] [app=ID] COMMAND".into());
     }
     Ok((rule, app, rest.to_string()))
 }
@@ -407,7 +440,10 @@ impl Desktop {
             if let Some(s) = rule.size {
                 self.sizes.insert(id, s);
             }
-            if let Some((x, y, a, b)) = rule.area {
+            // a percentage is of the monitor the window will be on
+            let target = rule.mon.as_deref().and_then(|s| self.mon_index(s)).unwrap_or(mi);
+            let side = self.mons.get(target).and_then(|m| self.space.output_geometry(&m.output)).map_or((1280, 720), |g| (g.size.w, g.size.h));
+            if let Some((x, y, a, b)) = rule.area_px(side.0, side.1) {
                 self.sizes.insert(id, (a, b));
                 self.corners.insert(id, (x, y));
             }
@@ -443,9 +479,17 @@ mod tests {
         assert!(parse_open("area=1,2,3 true").is_err() && parse_open("size=5x5 true").is_err() && parse_open("ws=0 true").is_err());
         assert!(parse_open("FOO=1 true").is_ok());
         let a = Rule::parse("x area=100,50,640,480").unwrap();
-        assert_eq!(a.area, Some((100, 50, 640, 480)));
+        assert_eq!(a.area_px(1920, 1080), Some((100, 50, 640, 480)));
         assert!(a.floats());
-        for bad in ["x area=1,2,3", "x area=1,2,3,4,5", "x area=-1,0,640,480", "x area=0,0,10,480", "x area=a,0,640,480", "x area=0,0,640,99999"] {
+        // percentages follow the monitor: x and w of its width, y and h of its height
+        let p = Rule::parse("x area=10%,10%,50%,50%").unwrap();
+        assert_eq!(p.area_px(1920, 1080), Some((192, 108, 960, 540)));
+        assert_eq!(p.area_px(1000, 500), Some((100, 50, 500, 250)));
+        assert_eq!(Rule::parse("x area=100,5%,50%,400").unwrap().area_px(1000, 800), Some((100, 40, 500, 400)));
+        assert!(p.floats());
+        // never under 50 px, never over the limit
+        assert_eq!(Rule::parse("x area=0,0,1%,1%").unwrap().area_px(1000, 500), Some((0, 0, 50, 50)));
+        for bad in ["x area=1,2,3", "x area=1,2,3,4,5", "x area=-1,0,640,480", "x area=0,0,10,480", "x area=a,0,640,480", "x area=0,0,640,99999", "x area=101%,0,50%,50%", "x area=0,0,0%,50%", "x area=0,0,50%,101%", "x area=-1%,0,50%,50%", "x area=nan%,0,50%,50%", "x area=%,0,50%,50%"] {
             assert!(Rule::parse(bad).is_none(), "{bad}");
         }
         for bad in ["x size=800", "x size=axb", "x size=10x600", "x size=900x99999", "x size=-5x400"] {
